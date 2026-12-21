@@ -1,4 +1,4 @@
-// muguet - mp.rs
+// Apex OS - mp.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::proto::{self, Look, PopEntry, Shot, State, VehLook};

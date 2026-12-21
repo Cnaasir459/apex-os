@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
 fn fixture() -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!("muguet-manifest-fixture-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let root = std::env::temp_dir().join(format!("apex-os-manifest-fixture-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&root).unwrap();
     root
 }
@@ -68,7 +68,7 @@ fn truncated_runtime_assets_and_unsafe_paths_are_still_rejected() {
 
 #[test]
 fn an_incomplete_archive_preserves_the_previous_game() {
-    let root = std::env::temp_dir().join(format!("muguet-import-test-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+    let root = std::env::temp_dir().join(format!("apex-os-import-test-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     std::fs::create_dir_all(&root).unwrap();
     let dest = root.join("game");
     std::fs::create_dir_all(&dest).unwrap();

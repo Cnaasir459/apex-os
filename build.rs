@@ -1,4 +1,4 @@
-// muguet - build.rs
+// Apex OS - build.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use std::process::Command;
@@ -23,16 +23,16 @@ fn main() {
     let sdk = xcrun(&["--sdk", "iphoneos", "--show-sdk-path"]);
     let swiftc = xcrun(&["--sdk", "iphoneos", "-f", "swiftc"]);
     let status = Command::new(&swiftc)
-        .args(["-parse-as-library", "-emit-library", "-static", "-O", "-module-name", "MuguetLauncher"])
+        .args(["-parse-as-library", "-emit-library", "-static", "-O", "-module-name", "ApexOSLauncher"])
         .args(["-target", "arm64-apple-ios15.0", "-sdk", &sdk])
         .arg("ios/Launcher.swift")
         .arg("-o")
-        .arg(format!("{out}/libmuguetlauncher.a"))
+        .arg(format!("{out}/libapexoslauncher.a"))
         .status()
         .expect("swiftc");
     assert!(status.success(), "swiftc failed");
     println!("cargo:rustc-link-search=native={out}");
-    println!("cargo:rustc-link-lib=static=muguetlauncher");
+    println!("cargo:rustc-link-lib=static=apexoslauncher");
 
     println!("cargo:rustc-link-search=native={sdk}/usr/lib/swift");
     let toolchain = std::path::Path::new(&swiftc).parent().unwrap().parent().unwrap().join("lib/swift/iphoneos");

@@ -1,28 +1,28 @@
-# muguet - project.yml
+# Apex OS - project.yml
 # Constantin Clerc (c22dev) - 0.1
 
-name: Muguet
+name: ApexOS
 options:
   deploymentTarget:
     iOS: "15.0"
 targets:
-  Muguet:
+  ApexOS:
     type: application
     platform: iOS
     sources:
       - path: stub.c
       - path: LaunchScreen.storyboard
-      - path: ../assets/muguet.icon
+      - path: ../assets/apex-os.icon
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ch.cclerc.muguet.ios
-        PRODUCT_NAME: Muguet
-        EXECUTABLE_NAME: muguet
+        PRODUCT_BUNDLE_IDENTIFIER: com.apex.ios
+        PRODUCT_NAME: ApexOS
+        EXECUTABLE_NAME: apex-os
         CODE_SIGN_STYLE: Automatic
-        CODE_SIGN_ENTITLEMENTS: Muguet.entitlements
+        CODE_SIGN_ENTITLEMENTS: ApexOS.entitlements
         INFOPLIST_FILE: Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
-        ASSETCATALOG_COMPILER_APPICON_NAME: muguet
+        ASSETCATALOG_COMPILER_APPICON_NAME: apex-os
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         DEAD_CODE_STRIPPING: NO
         STRIP_INSTALLED_PRODUCT: NO
@@ -33,4 +33,4 @@ targets:
         script: |
           set -e
           xcrun vtool -set-build-version ios 15.0 26.0 -replace -output "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" \
-            "$SRCROOT/../target/ios/aarch64-apple-ios/release/muguet"
+            "$SRCROOT/../target/ios/aarch64-apple-ios/release/apex-os"

@@ -1,4 +1,4 @@
-// muguet - fs.rs
+// Apex OS - fs.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::{read_bytes, read_cstr, read_u64, write_bytes, write_u64};

@@ -1,4 +1,4 @@
-// muguet - config.rs
+// Apex OS - config.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use std::path::{Path, PathBuf};
@@ -31,7 +31,10 @@ fn support_dir() -> PathBuf {
     if cfg!(target_os = "ios") {
         return PathBuf::from(home).join("Documents");
     }
-    PathBuf::from(home).join("Library/Application Support/Muguet")
+    let base = PathBuf::from(home).join("Library/Application Support");
+    let current = base.join("Apex OS");
+    let legacy = base.join("Muguet");
+    if current.exists() || !legacy.exists() { current } else { legacy }
 }
 
 pub fn game_dir() -> PathBuf {
@@ -100,7 +103,7 @@ fn redirect_logs_if_detached() {
         return;
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    let path = PathBuf::from(home).join("Library/Logs/Muguet.log");
+    let path = PathBuf::from(home).join("Library/Logs/Apex OS.log");
     if let Ok(f) = std::fs::File::create(&path) {
         use std::os::fd::IntoRawFd;
         let fd = f.into_raw_fd();
@@ -339,7 +342,7 @@ pub extern "C" fn muguet_reset_game_settings() -> bool {
     let default_dir = base.join("userdata/Documents/Rockstar Games/GTA V");
     let _ = std::fs::create_dir_all(&default_dir);
     let _ = std::fs::write(default_dir.join("settings.xml"), DEFAULT_SAFE_SETTINGS_XML);
-    eprintln!("[config] GTA V settings.xml reset to safe defaults");
+    eprintln!("[config] game settings reset to safe defaults");
     modified
 }
 

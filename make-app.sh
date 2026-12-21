@@ -1,15 +1,15 @@
 #!/bin/sh
-# muguet - make-app.sh
+# Apex OS - make-app.sh
 # Constantin Clerc (c22dev) - 0.1
 
 set -eu
 cd "$(dirname "$0")"
-APP="$PWD/build/Muguet.app"
+APP="$PWD/build/ApexOS.app"
 GAME="${1:-}"
-export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/home --remap-path-prefix=$PWD=/muguet"
+export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/home --remap-path-prefix=$PWD=/apex-os"
 
 cargo build --release
-BIN=target/release/muguet
+BIN=target/release/apex-os
 EMBEDDED=false
 if [ -n "$GAME" ]; then
   mkdir -p target/mac-game
@@ -20,20 +20,20 @@ if [ -n "$GAME" ]; then
       unzip -p "$GAME" "$ENTRY" > target/mac-game/game.wasm ;;
     *) cp "$GAME" target/mac-game/game.wasm ;;
   esac
-  ./target/release/muguet --precompile target/mac-game/game.wasm target/mac-game/game.cwasm
+  ./target/release/apex-os --precompile target/mac-game/game.wasm target/mac-game/game.cwasm
   rm target/mac-game/game.wasm
   MUGUET_GAME_CODE="$PWD/target/mac-game/game.cwasm" cargo build --release --no-default-features --target-dir target/embed
-  BIN=target/embed/release/muguet
+  BIN=target/embed/release/apex-os
   EMBEDDED=true
 fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" target/release/muguet-server "$APP/Contents/MacOS/"
+cp "$BIN" target/release/apex-os-server "$APP/Contents/MacOS/"
 swiftc -O -parse-as-library -target arm64-apple-macos14 launcher/Launcher.swift -o "$APP/Contents/MacOS/Launcher"
 cp assets/*.mp3 "$APP/Contents/Resources/"
 
-xcrun actool assets/muguet.icon --compile "$APP/Contents/Resources" --app-icon muguet --platform macosx \
+xcrun actool assets/apex-os.icon --compile "$APP/Contents/Resources" --app-icon apex-os --platform macosx \
   --minimum-deployment-target 14.0 --output-partial-info-plist "$(mktemp -d)/icon.plist" >/dev/null
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
@@ -41,12 +41,12 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Muguet</string>
-  <key>CFBundleDisplayName</key><string>Muguet</string>
-  <key>CFBundleIdentifier</key><string>ch.cclerc.muguet</string>
+  <key>CFBundleName</key><string>Apex OS</string>
+  <key>CFBundleDisplayName</key><string>GTA V</string>
+  <key>CFBundleIdentifier</key><string>com.apex.ios</string>
   <key>CFBundleExecutable</key><string>Launcher</string>
-  <key>CFBundleIconFile</key><string>muguet</string>
-  <key>CFBundleIconName</key><string>muguet</string>
+  <key>CFBundleIconFile</key><string>apex-os</string>
+  <key>CFBundleIconName</key><string>apex-os</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>CFBundleVersion</key><string>1</string>
@@ -56,7 +56,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>NSLocalNetworkUsageDescription</key><string>Multiplayer connects to a game server on your local network.</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><false/>
-  <key>MuguetEmbeddedCode</key><EMBEDDED/>
+  <key>ApexOSEmbeddedCode</key><EMBEDDED/>
 </dict>
 </plist>
 PLIST

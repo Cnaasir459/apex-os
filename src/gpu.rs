@@ -1,4 +1,4 @@
-// muguet - gpu.rs
+// Apex OS - gpu.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::mem_base_len;
@@ -881,7 +881,7 @@ impl Gpu {
             log("this GPU can't read BC textures: decoding them on the CPU");
         }
         let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
-            label: Some("muguet"),
+            label: Some("apex-os"),
             required_features: features,
             required_limits: adapter.limits(),
             ..Default::default()

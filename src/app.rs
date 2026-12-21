@@ -1,4 +1,4 @@
-// muguet - app.rs
+// Apex OS - app.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::{gpu, input, Runtime};
@@ -10,8 +10,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
-const TITLE: &str = "Muguet";
-const PICK_TITLE: &str = "Muguet — loading: press Enter for Story Mode, or Space then 5 for Sandbox";
+const TITLE: &str = "Apex OS";
+const PICK_TITLE: &str = "Apex OS — loading: press Enter for Story Mode, or Space then 5 for Sandbox";
 static ENGINE_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static STARTUP_STATUS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -192,7 +192,7 @@ impl ApplicationHandler for App {
             gpu::SUSPENDED.store(true, std::sync::atomic::Ordering::Relaxed);
             input::set_focus(false);
             #[cfg(target_os = "ios")]
-            crate::touch::loading(Some(&format!("Game stopped\n{message}\nReopen Muguet to share its diagnostic log.")));
+            crate::touch::loading(Some(&format!("Game stopped\n{message}\nReopen Apex OS to share its diagnostic log.")));
         }
         if let Some(rx) = &self.runtime_rx {
             match rx.try_recv() {
@@ -206,13 +206,13 @@ impl ApplicationHandler for App {
                     self.startup_since = None;
                     eprintln!("[host] startup failed: {message}");
                     #[cfg(target_os = "ios")]
-                    crate::touch::loading(Some(&format!("Could not start game\n{message}\nDetails: Files → Muguet → muguet-runtime.log")));
+                    crate::touch::loading(Some(&format!("Could not start game\n{message}\nDetails: Files → app folder → apex-os-runtime.log")));
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                     self.runtime_rx = None;
                     self.startup_since = None;
                     #[cfg(target_os = "ios")]
-                    crate::touch::loading(Some("Runtime preparation failed. Reopen Muguet and share its diagnostic log."));
+                    crate::touch::loading(Some("Runtime preparation failed. Reopen Apex OS and share its diagnostic log."));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
@@ -229,7 +229,7 @@ impl ApplicationHandler for App {
                     self.startup_stage, gpu::STARTED.load(std::sync::atomic::Ordering::Relaxed),
                     gpu::OCCLUDED.load(std::sync::atomic::Ordering::Relaxed), gpu::SUSPENDED.load(std::sync::atomic::Ordering::Relaxed));
                 #[cfg(target_os = "ios")]
-                crate::touch::loading(Some(&format!("{}\nChưa có hình ảnh sau 45 giây. Game vẫn đang khởi động.\nNếu không tiếp tục, mở lại Muguet và chia sẻ muguet-runtime.log.", self.startup_stage)));
+                crate::touch::loading(Some(&format!("{}\nChưa có hình ảnh sau 45 giây. Game vẫn đang khởi động.\nNếu không tiếp tục, mở lại Apex OS và chia sẻ apex-os-runtime.log.", self.startup_stage)));
             }
         }
         #[allow(unused_mut)]
@@ -291,7 +291,7 @@ impl App {
             self.startup_since = None;
             eprintln!("[host] cannot prepare runtime: {e}");
             #[cfg(target_os = "ios")]
-            crate::touch::loading(Some("Unable to prepare runtime. Reopen Muguet and use lower graphics settings."));
+            crate::touch::loading(Some("Unable to prepare runtime. Reopen Apex OS and use lower graphics settings."));
         }
     }
 

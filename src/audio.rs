@@ -1,4 +1,4 @@
-// muguet - audio.rs
+// Apex OS - audio.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::RT;

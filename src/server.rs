@@ -1,4 +1,4 @@
-// muguet - server.rs
+// Apex OS - server.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::proto::*;

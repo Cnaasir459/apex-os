@@ -1,4 +1,4 @@
-// muguet - patch.rs
+// Apex OS - patch.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use anyhow::{bail, Context, Result};

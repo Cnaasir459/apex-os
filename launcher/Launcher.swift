@@ -1,20 +1,23 @@
-// muguet - Launcher.swift
+// Apex OS - Launcher.swift
 // Constantin Clerc (c22dev) - 0.1
 
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-let supportURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Muguet")
+let supportBaseURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+let currentSupportURL = supportBaseURL.appendingPathComponent("Apex OS")
+let legacySupportURL = supportBaseURL.appendingPathComponent("Muguet")
+let supportURL = FileManager.default.fileExists(atPath: currentSupportURL.path) || !FileManager.default.fileExists(atPath: legacySupportURL.path) ? currentSupportURL : legacySupportURL
 let configURL = supportURL.appendingPathComponent("config.json")
 let gameURL = supportURL.appendingPathComponent("game")
-let gameBinary = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/muguet")
+let gameBinary = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/apex-os")
 
 func gameReady() -> Bool {
     let fm = FileManager.default
     guard fm.fileExists(atPath: gameURL.appendingPathComponent("data/manifest.json").path),
           let builds = try? fm.contentsOfDirectory(at: gameURL.appendingPathComponent("b"), includingPropertiesForKeys: nil) else { return false }
-    let embedded = Bundle.main.object(forInfoDictionaryKey: "MuguetEmbeddedCode") as? Bool ?? false
+    let embedded = Bundle.main.object(forInfoDictionaryKey: "ApexOSEmbeddedCode") as? Bool ?? false
     return builds.contains { (embedded || fm.fileExists(atPath: $0.appendingPathComponent("game.wasm").path)) && fm.fileExists(atPath: $0.appendingPathComponent("shaders/index.json").path) }
 }
 
@@ -241,9 +244,9 @@ func localIPs() -> [String] {
 }
 
 @main
-struct MuguetLauncher: App {
+struct ApexOSLauncher: App {
     var body: some Scene {
-        WindowGroup("Muguet") { LauncherView() }
+        WindowGroup("Apex OS") { LauncherView() }
             .windowResizability(.contentSize)
     }
 }

@@ -1,4 +1,4 @@
-// muguet - main.rs
+// Apex OS - main.rs
 // Constantin Clerc (c22dev) - 0.1
 
 mod app;
@@ -147,7 +147,7 @@ fn main() -> Result<()> {
         Ok(s) => s,
         Err(e) => {
             eprintln!("[config] {e:#}");
-            alert("Muguet", &format!("{e:#}"));
+            alert("Apex OS", &format!("{e:#}"));
             std::process::exit(1);
         }
     };
@@ -215,7 +215,7 @@ pub fn run_engine(rt: &Arc<Runtime>, args: Vec<String>) -> Result<()> {
     eprintln!("[host] main: {}", args.join(" "));
     let main = instance.get_func(&mut store, "__main_argc_argv").context("no main")?;
     let mut out = [Val::I32(0)];
-    app::startup_status("Đang khởi động GTA V, chờ hình ảnh đầu tiên…");
+    app::startup_status("Đang khởi động trò chơi, chờ hình ảnh đầu tiên…");
     match main.call(&mut store, &[Val::I32(args.len() as i32), Val::I64(argv as i64)], &mut out) {
         Ok(()) => eprintln!("[host] main returned {:?}", out[0]),
         Err(_) if host::take_unwind() => {

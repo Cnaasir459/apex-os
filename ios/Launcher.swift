@@ -1,4 +1,4 @@
-// muguet - Launcher.swift
+// Apex OS - Launcher.swift
 // Constantin Clerc (c22dev) - 0.1
 
 import SwiftUI
@@ -31,7 +31,7 @@ final class Settings: ObservableObject {
     @Published var deepOptimization = false
     @Published var maxPlayers = 32
 
-    // Granular GTA V Graphics Options
+    // Granular game graphics options
     @Published var shadowQuality = 1 // 1: Normal, 2: High, 3: Very High
     @Published var shadowDistance = 1.0 // 0.5: Short, 1.0: Normal, 1.5: Far
     @Published var reflectionQuality = 1 // 1: Normal, 2: High, 3: Very High
@@ -447,7 +447,7 @@ struct CheatMenuView: View {
                     }
                 }
             }
-            .navigationTitle("Lệnh Cheat GTA V")
+            .navigationTitle("Lệnh Cheat")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -506,7 +506,7 @@ let HUD_BUTTON_DEFS: [HUDButtonDef] = [
     HUDButtonDef(id: 6, name: "COVER (Núp / Radio)", label: "COVER", anchorType: .topRight, baseOffset: CGPoint(x: 84, y: 30), baseRadius: 22),
     HUDButtonDef(id: 7, name: "CROUCH (Ngồi / Nhìn sau)", label: "CROUCH", anchorType: .topRight, baseOffset: CGPoint(x: 138, y: 30), baseRadius: 22),
     HUDButtonDef(id: 8, name: "CAM (Góc camera)", label: "CAM", anchorType: .topRight, baseOffset: CGPoint(x: 192, y: 30), baseRadius: 22),
-    HUDButtonDef(id: 9, name: "MENU (Muguet Menu)", label: "MENU", anchorType: .topRight, baseOffset: CGPoint(x: 246, y: 30), baseRadius: 22),
+    HUDButtonDef(id: 9, name: "MENU (Apex OS Menu)", label: "MENU", anchorType: .topRight, baseOffset: CGPoint(x: 246, y: 30), baseRadius: 22),
     HUDButtonDef(id: 10, name: "PAUSE (Tạm dừng)", label: "PAUSE", anchorType: .topLeft, baseOffset: CGPoint(x: 30, y: 30), baseRadius: 22),
     HUDButtonDef(id: 11, name: "PHONE (Điện thoại)", label: "PHONE", anchorType: .topLeft, baseOffset: CGPoint(x: 84, y: 30), baseRadius: 22),
     HUDButtonDef(id: 12, name: "MENU KEYS (Phím mũi tên)", label: "MENU\nKEYS", anchorType: .topLeft, baseOffset: CGPoint(x: 138, y: 30), baseRadius: 22),
@@ -973,7 +973,7 @@ struct LauncherView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 16) {
-                Text(isOverlay ? "Muguet Menu" : "Muguet").font(.largeTitle.weight(.bold))
+                Text(isOverlay ? "Apex OS Menu" : "Apex OS").font(.largeTitle.weight(.bold))
                 if !muguet_has_game_code() {
                     Text("This build has no game code: build it with ./make-ios.sh <game.zip>.")
                         .foregroundStyle(.red).font(.callout).multilineTextAlignment(.center)
@@ -1084,7 +1084,7 @@ struct LauncherView: View {
                         .font(.caption).foregroundStyle(.secondary)
 
                     Toggle("Tối ưu đồ họa sâu (Deep Optimization 60-120 FPS Boost)", isOn: $s.deepOptimization)
-                    Text("Tự động khống chế bóng đổ, cỏ rậm và khử răng cưa trong GTA V settings.xml để duy trì FPS tối đa khi máy nóng.")
+                    Text("Tự động khống chế bóng đổ, cỏ rậm và khử răng cưa trong tệp cài đặt trò chơi để duy trì FPS tối đa khi máy nóng.")
                         .font(.caption).foregroundStyle(.secondary)
 
                     Button(action: {
@@ -1108,7 +1108,7 @@ struct LauncherView: View {
                         s.promotionSync = true
                         try? s.save()
                         muguet_reload_settings()
-                        resetAlertMessage = "Đã khôi phục cài đặt đồ họa Rockstar GTA V về mặc định an toàn (Shader High, MSAA Tắt, Bóng Normal, 120 FPS). Lỗi màn hình đen do Max Setting đã được xử lý triệt để!"
+                        resetAlertMessage = "Đã khôi phục cài đặt đồ họa trò chơi về mặc định an toàn (Shader High, MSAA Tắt, Bóng Normal, 120 FPS). Lỗi màn hình đen do Max Setting đã được xử lý triệt để!"
                         showingResetAlert = true
                     }) {
                         Label("Khôi phục đồ họa gốc (Sửa lỗi màn hình đen)", systemImage: "arrow.counterclockwise.circle.fill")
@@ -1119,8 +1119,8 @@ struct LauncherView: View {
                     .tint(.red)
                 }
 
-                Section("🎮 Cài đặt Đồ họa GTA V Chi tiết (In-Game Graphics)") {
-                    Text("Thiết lập trực tiếp các thông số đồ họa của GTA V ngay tại đây mà không cần chỉnh trong game.")
+                Section("🎮 Cài đặt Đồ họa Chi tiết (In-Game Graphics)") {
+                    Text("Thiết lập trực tiếp các thông số đồ họa của trò chơi ngay tại đây.")
                         .font(.caption).foregroundStyle(.secondary)
 
                     Picker("Chất lượng Đổ bóng (Shadows)", selection: $s.shadowQuality) {
@@ -1432,7 +1432,7 @@ struct LauncherView: View {
                 }
 
                 if !s.multiplayer {
-                    Section("Lệnh Cheat GTA V (Chỉ Offline)") {
+                    Section("Lệnh Cheat (Chỉ Offline)") {
                         Button(action: { showingCheatSheet = true }) {
                             Label("Xem & Kích hoạt Lệnh Cheat", systemImage: "wand.and.stars")
                         }
@@ -1443,12 +1443,12 @@ struct LauncherView: View {
 
                 Section("Save Data") {
                     Button("Share / Backup saves") { shareSaves() }
-                    Text("In game: save via Phone > Quick Save, or Pause > Game > Save Game. Saves are stored in Files app > On My iPhone > Muguet > saves.")
+                    Text("In game: save via Phone > Quick Save, or Pause > Game > Save Game. Saves are stored in the GTA V Files folder > saves.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Diagnostics") {
                     Button("Share startup / memory logs") { shareDiagnostics() }
-                    Text("After a crash, reopen Muguet and share the previous log. Logs contain connection addresses and runtime errors, not game files.")
+                    Text("After a crash, reopen Apex OS and share the previous log. Logs contain connection addresses and runtime errors, not game files.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1487,7 +1487,7 @@ struct LauncherView: View {
                     Text("💡 Hướng dẫn cài đặt nhanh qua ứng dụng Tệp:")
                         .font(.caption.bold())
                         .foregroundStyle(.orange)
-                    Text("1. Giải nén file zip chứa data trên máy tính hoặc app Tệp.\n2. Mở app Tệp (Files) > Trên iPhone/iPad > Muguet.\n3. Tạo thư mục tên là 'game' (chữ thường).\n4. Dán 2 thư mục 'data' và 'b' vào bên trong thư mục 'game'.")
+                    Text("1. Giải nén file zip chứa data trên máy tính hoặc app Tệp.\n2. Mở app Tệp (Files) > Trên iPhone/iPad > GTA V.\n3. Tạo thư mục tên là 'game' (chữ thường).\n4. Dán 2 thư mục 'data' và 'b' vào bên trong thư mục 'game'.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                     Divider().padding(.vertical, 2)
@@ -1618,7 +1618,7 @@ public func muguetOpenMenu() {
         var presenter = root
         while let child = presenter.presentedViewController { presenter = child }
 
-        let alert = UIAlertController(title: "Muguet Menu", message: nil, preferredStyle: .alert)
+        let alert = UIAlertController(title: "Apex OS Menu", message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Tiếp tục chơi", style: .cancel))
 
         alert.addAction(UIAlertAction(title: "Chỉnh vị trí & kích thước nút (HUD)", style: .default, handler: { _ in
@@ -1678,7 +1678,7 @@ func resetGraphicsSettings() {
 
 func shareDiagnostics() {
     let folder = configURL.deletingLastPathComponent()
-    let logs = ["muguet-previous.log", "muguet-runtime.log", "muguet-crash.log"].map { folder.appendingPathComponent($0) }
+    let logs = ["apex-os-previous.log", "apex-os-runtime.log", "apex-os-crash.log"].map { folder.appendingPathComponent($0) }
         .filter { FileManager.default.fileExists(atPath: $0.path) }
     guard !logs.isEmpty,
           let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,

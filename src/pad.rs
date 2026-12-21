@@ -1,4 +1,4 @@
-// muguet - pad.rs
+// Apex OS - pad.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::input;

@@ -1,4 +1,4 @@
-// muguet - input.rs
+// Apex OS - input.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::RT;
@@ -263,7 +263,7 @@ pub fn apply_cheat(code: &str) {
     if code.is_empty() { return; }
     eprintln!("[cheat] applying offline cheat: {code}");
     std::thread::spawn(move || {
-        // Toggle GTA V cheat console: Backquote
+        // Toggle the game cheat console: Backquote
         key("Backquote", true, false, Some("`"), false);
         std::thread::sleep(std::time::Duration::from_millis(60));
         key("Backquote", false, false, None, false);

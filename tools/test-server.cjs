@@ -5,7 +5,7 @@ const {setTimeout: sleep} = require('node:timers/promises');
 
 async function main() {
   const binary = process.argv[2];
-  assert(binary, 'Provide the compiled muguet-server path');
+  assert(binary, 'Provide the compiled apex-os-server path');
   const probe = dgram.createSocket('udp4');
   await new Promise(resolve => probe.bind(0, '127.0.0.1', resolve));
   const port = probe.address().port;

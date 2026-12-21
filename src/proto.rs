@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-// muguet - proto.rs
+// Apex OS - proto.rs
 // Constantin Clerc (c22dev) - 0.1
 
 pub const DEFAULT_PORT: u16 = 47520;

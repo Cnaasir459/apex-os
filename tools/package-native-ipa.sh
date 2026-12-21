@@ -2,12 +2,12 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-app_source="$repo_root/PlayGTA5NativeEngine.app"
+app_source="$repo_root/ApexOS.app"
 output_dir="${1:-$repo_root/build}"
-ipa_path="$output_dir/PlayGTA5NativeEngine.ipa"
+ipa_path="$output_dir/GTA-V.ipa"
 
 if [[ ! -d "$app_source" || ! -s "$app_source/Info.plist" ]]; then
-  echo "Missing committed PlayGTA5NativeEngine.app bundle: $app_source" >&2
+  echo "Missing committed Apex OS app bundle: $app_source" >&2
   exit 1
 fi
 
@@ -16,8 +16,8 @@ stage_dir="$(mktemp -d)"
 trap 'rm -rf "$stage_dir"' EXIT
 mkdir -p "$stage_dir/Payload"
 
-ditto "$app_source" "$stage_dir/Payload/PlayGTA5NativeEngine.app"
-app_path="$stage_dir/Payload/PlayGTA5NativeEngine.app"
+ditto "$app_source" "$stage_dir/Payload/ApexOS.app"
+app_path="$stage_dir/Payload/ApexOS.app"
 
 # Apply an ad-hoc signature so the bundle is internally signed without a
 # developer certificate. Device installation may still require re-signing.

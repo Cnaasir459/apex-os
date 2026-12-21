@@ -1334,7 +1334,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "muguet"
+name = "apex-os"
 version = "0.1.0"
 dependencies = [
  "anyhow",

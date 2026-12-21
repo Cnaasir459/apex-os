@@ -1,4 +1,4 @@
-// muguet - host.rs
+// Apex OS - host.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::{

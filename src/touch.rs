@@ -1,4 +1,4 @@
-// muguet - touch.rs
+// Apex OS - touch.rs
 // Constantin Clerc (c22dev) - 0.1
 
 use crate::input;

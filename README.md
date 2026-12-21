@@ -1,13 +1,12 @@
-# Muguet (iOSVN Rebuild)
+# Apex OS
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/Platform-iOS%20%7C%20iPadOS%20%7C%20macOS-lightgrey.svg)](https://github.com/iOSVNNews/muguet)
-[![Architecture](https://img.shields.io/badge/Arch-ARM64%20Mach--O-orange.svg)](https://github.com/iOSVNNews/muguet)
-[![Latest Release](https://img.shields.io/badge/Release-Build%208.9-brightgreen.svg)](https://github.com/iOSVNNews/muguet/releases/tag/iosvn-runtime8.9-20261012)
+[![Platform](https://img.shields.io/badge/Platform-iOS%20%7C%20iPadOS%20%7C%20macOS-lightgrey.svg)](https://github.com/Cnaasir459/apex-os)
+[![Architecture](https://img.shields.io/badge/Arch-ARM64%20Mach--O-orange.svg)](https://github.com/Cnaasir459/apex-os)
 
-An open-source native Mach-O ARM64 port of Grand Theft Auto V for iOS, iPadOS, and macOS. Powered by WebAssembly ahead-of-time (AOT) compilation and Apple Metal graphics.
+An ARM64 iOS, iPadOS, and macOS launcher for compatible game files. The iOS app display name is GTA V. The source project and CI packaging workflow are named Apex OS.
 
-> **Project Origin & Attribution**: This project is an open-source rebuild fork of [muguet](https://github.com/c22dev/muguet), originally created and developed by Constantin Clerc ([@c22dev](https://github.com/c22dev)), licensed under the **GNU General Public License v3.0 (GPL-3.0)**.
+> **Project Origin & Attribution**: Apex OS includes code from the [Muguet project](https://github.com/c22dev/muguet), originally created by Constantin Clerc ([@c22dev](https://github.com/c22dev)). The included code is licensed under the **GNU General Public License v3.0 (GPL-3.0)**; its attribution and license notices are retained.
 
 ---
 
@@ -45,21 +44,21 @@ An open-source native Mach-O ARM64 port of Grand Theft Auto V for iOS, iPadOS, a
 - **Gameplay Modes**: Support for separated Story Mode co-op and Sandbox free-roam sessions with host-configurable PvP rules.
 
 ### 6. Save State Persistence
-- **Sandbox Storage**: Persistent local storage for standard GTA V save files (`SGTA50000`).
-- **File Sharing Access**: Import 100% completion saves or backup campaign saves via the iOS Files app (`On My iPhone > Muguet > saves`) or iTunes / Finder file sharing.
+- **Sandbox Storage**: Persistent local storage for compatible game save files.
+- **File Sharing Access**: Import or back up campaign saves through the iOS Files app or iTunes / Finder file sharing.
 
 ### 7. Memory Safeguards & 64-bit Virtual Addressing
 - **Extended Virtual Addressing**: Built with `com.apple.developer.kernel.extended-virtual-addressing` entitlement, providing full 64-bit virtual memory space to prevent `mmap` allocation failures.
 - **Increased Memory Limit**: Includes `com.apple.developer.kernel.increased-memory-limit` entitlement to access extended RAM budgets.
 - **Adaptive Memory Management**: Automatically adjusts heap reservations to device hardware (4 GB, 6 GB, 8 GB+ RAM).
 
-### 8. Interactive GTA V Cheat Menu
+### 8. Interactive Cheat Menu
 - **Comprehensive Cheat Library**: Invincibility (PAINKILLER), Max Health & Armor (TURTLE), All Weapons (TOOLUP), Clear Wanted Level (LAWYERUP), Super Jump, Moon Gravity, Weather Control, and vehicle spawning (Buzzard attack chopper, Duke O'Death, Comet, PCJ-600, Kraken submarine, etc.).
 - **One-Tap In-Game Activation**: Browse and activate cheats easily from the launcher or directly mid-game via the in-game menu (offline story mode only).
 
 ### 9. Graphics Safeguards & Black Screen Recovery
-- **Automatic Profile Sanitization**: Automatically normalizes GTA V's internal `settings.xml` on launch to prevent invalid shader permutations (`ShaderQuality=1`), disabling memory-heavy MSAA/TXAA and incompatible tessellation.
-- **One-Tap Black Screen Fix**: If in-game graphics were previously changed to Max/Ultra causing a black screen on subsequent launches, tap **"Khôi phục đồ họa gốc (Sửa lỗi màn hình đen)"** in the Launcher (or pause menu), or simply delete `saves/userdata/Documents/Rockstar Games/GTA V/settings.xml` in the Files app. No need to re-copy game data!
+- **Automatic Profile Sanitization**: Normalizes the supported game's `settings.xml` to avoid invalid graphics settings and reduce memory use.
+- **One-Tap Black Screen Fix**: Restore safe graphics settings from the launcher or pause menu without re-importing game data.
 
 ---
 
@@ -76,12 +75,7 @@ An open-source native Mach-O ARM64 port of Grand Theft Auto V for iOS, iPadOS, a
 
 ## Download & Installation
 
-Precompiled IPA binaries are available on the [Releases page](https://github.com/iOSVNNews/muguet/releases):
-
-- **Latest Official Build 8.9 IPA** (GTA V In-Game Graphics Settings & Streamlined HUD): [Muguet-v8.9.ipa](https://github.com/iOSVNNews/muguet/releases/tag/iosvn-runtime8.9-20261012) (SHA-256: `b8a5f8763331501be3d85292ae131767d5f8b152b37c8b6a6f6393d7b28d503f`)
-- **Build 8.8 IPA** (Stable Low-RAM & 120 FPS Release): [Muguet-v8.8.ipa](https://github.com/iOSVNNews/muguet/releases/tag/iosvn-runtime8.8-20261012) (SHA-256: `ffec5e5076842cb2a096aa0dc886b284cfee9e75e47e3d322223370e61f4bb46`)
-- **Build 8.7 IPA**: [Muguet-v8.7.ipa](https://github.com/iOSVNNews/muguet/releases/tag/iosvn-runtime8.7-20261012) (SHA-256: `b5d70b6144145d8a2b676ce6a0f5e48bc868056dfc1aa31c0b9b4b2bbcbecd4f`)
-- **Release Mirror**: [iOSVNNews/muguet-ios-build](https://github.com/iOSVNNews/muguet-ios-build/releases)
+Run the **Package GTA V IPA** workflow from the Actions tab to package the committed app bundle. The workflow uploads the IPA and SHA-256 checksum as a short-retention artifact.
 
 ### Sideloading Methods
 - **TrollStore (Recommended)**: Permanent installation with unrestricted entitlements and no periodic resign requirements.
@@ -93,7 +87,7 @@ Precompiled IPA binaries are available on the [Releases page](https://github.com
 
 ## Game Assets Installation
 
-Muguet is an open-source game engine reimplementation and does **not** contain any proprietary game assets, audio files, or textures.
+Apex OS is a launcher project. The committed iOS app bundle is a precompiled artifact; the repository does not contain its original Swift project source.
 
 > **Storage Requirements Notice**:
 > - Full game assets require **20 – 21 GB** of storage when installed.
@@ -102,13 +96,13 @@ Muguet is an open-source game engine reimplementation and does **not** contain a
 
 ### Method 1: Direct Folder Copy via Files App (Fastest & Recommended)
 1. Extract your `game.zip` asset package on your computer or directly on your device.
-2. Open the iOS **Files** app (`Tệp`) and navigate to **On My iPhone / iPad > Muguet** (`muguet`).
+2. Open the iOS **Files** app (`Tệp`) and navigate to the app's folder under **On My iPhone / iPad**.
 3. Create a new folder named **`game`** (all lowercase).
-4. Copy and paste the extracted **`data`** and **`b`** folders inside the **`game`** folder (`.../Muguet/game/data` and `.../Muguet/game/b`).
-5. Open Muguet — the game will detect the assets instantly and launch without waiting for in-app decompression.
+4. Copy the extracted **`data`** and **`b`** folders into the **`game`** folder.
+5. Open GTA V; the launcher will detect the files and start the game.
 
 ### Method 2: In-App Archive Import
-- Launch Muguet and tap **Import game data .zip** to select your `game.zip` archive directly through the iOS document picker.
+- Launch GTA V and tap **Import game data .zip** to select your archive through the iOS document picker.
 
 ---
 

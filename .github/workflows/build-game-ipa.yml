@@ -1,4 +1,4 @@
-name: Package Play GTA 5 Native Engine IPA
+name: Package GTA V IPA
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: play-gta5-native-ipa
+  group: apex-os-ipa
   cancel-in-progress: false
 
 jobs:
@@ -27,9 +27,9 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Play-GTA5-Native-Engine-IPA
+          name: Apex-OS-GTA-V-IPA
           path: |
-            build/PlayGTA5NativeEngine.ipa
-            build/PlayGTA5NativeEngine.ipa.sha256
+            build/GTA-V.ipa
+            build/GTA-V.ipa.sha256
           if-no-files-found: error
           retention-days: 7
