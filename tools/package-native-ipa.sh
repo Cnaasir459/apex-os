@@ -19,6 +19,23 @@ mkdir -p "$stage_dir/Payload"
 ditto "$app_source" "$stage_dir/Payload/ApexOS.app"
 app_path="$stage_dir/Payload/ApexOS.app"
 
+# Compile the checked-in launch screen into the committed app bundle. The
+# launcher executable stays byte-for-byte intact; this only updates UI assets.
+xcrun ibtool --errors --warnings --notices \
+  --compile "$app_path/LaunchScreen.storyboardc" "$repo_root/ios/LaunchScreen.storyboard"
+python3 - "$app_path/Info.plist" <<'PY'
+import plistlib
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as source:
+    info = plistlib.load(source)
+info.pop("UILaunchScreen", None)
+info["UILaunchStoryboardName"] = "LaunchScreen"
+with open(path, "wb") as destination:
+    plistlib.dump(info, destination, fmt=plistlib.FMT_XML, sort_keys=False)
+PY
+
 # Apply an ad-hoc signature so the bundle is internally signed without a
 # developer certificate. Device installation may still require re-signing.
 codesign --force --deep --sign - --timestamp=none "$app_path"

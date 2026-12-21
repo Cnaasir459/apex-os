@@ -1,6 +1,10 @@
 name: Package GTA V IPA
 
 on:
+  push:
+    branches:
+      - main
+      - codex/swap-dtd-app
   workflow_dispatch:
 
 permissions:

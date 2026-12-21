@@ -12,17 +12,17 @@ targets:
     sources:
       - path: stub.c
       - path: LaunchScreen.storyboard
-      - path: ../assets/apex-os.icon
+      - path: Assets.xcassets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.apex.ios
+        PRODUCT_BUNDLE_IDENTIFIER: com.macport.gtav
         PRODUCT_NAME: ApexOS
         EXECUTABLE_NAME: apex-os
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: ApexOS.entitlements
         INFOPLIST_FILE: Info.plist
         TARGETED_DEVICE_FAMILY: "1,2"
-        ASSETCATALOG_COMPILER_APPICON_NAME: apex-os
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         DEAD_CODE_STRIPPING: NO
         STRIP_INSTALLED_PRODUCT: NO
