@@ -42,7 +42,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Apex OS</string>
-  <key>CFBundleDisplayName</key><string>GTA V</string>
+  <key>CFBundleDisplayName</key><string>GTAV RP</string>
   <key>CFBundleIdentifier</key><string>com.apex.ios</string>
   <key>CFBundleExecutable</key><string>Launcher</string>
   <key>CFBundleIconFile</key><string>apex-os</string>

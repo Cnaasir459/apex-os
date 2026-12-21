@@ -1,18 +1,21 @@
 /.local-keys/
-/target
-/build
-/ios/*.xcodeproj
+/target/
+/build/
+/ios/*.xcodeproj/
 xcuserdata/
 DerivedData/
 *.xcworkspace
 .DS_Store
+Thumbs.db
 .vscode/
 .idea/
 
 *.zip
 *.ipa
+*.sha256
 *.enc
 *.wasm
+!/game.wasm
 *.cwasm
 *.rpf
 /data/
