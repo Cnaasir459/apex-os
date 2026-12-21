@@ -2,11 +2,13 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-A native ARM64 launcher for compatible game files on iOS, iPadOS, and macOS. Its committed iOS app bundle is named **GTAV RP**; Apex OS is the source project and CI workflow name.
+A native ARM64 launcher for compatible game files on iOS, iPadOS, and macOS. The iOS app displays as **GTAV RP**; Apex OS is the source project and CI workflow name.
 
-## Committed iOS app bundle
+## Source-built iOS app and CI IPA
 
-`PlayGTA5Native.app/` is the prebuilt app packaged by CI. Its metadata is:
+The GitHub Actions workflow [`.github/workflows/build-game-ipa.yml`](.github/workflows/build-game-ipa.yml) builds `ApexOS.app` from the Rust and Swift sources (`ios/Launcher.swift`, `ios/project.yml`, and `make-ios.sh`). It signs the app ad-hoc with `ios/ApexOS-sideload.entitlements` and uploads `GTA-V.ipa` plus `GTA-V.ipa.sha256` as the `Apex-OS-GTA-V-IPA` artifact for 7 days. The artifact and file names are retained for compatibility.
+
+The source-built app's metadata is:
 
 | Property | Value |
 |---|---|
@@ -16,7 +18,7 @@ A native ARM64 launcher for compatible game files on iOS, iPadOS, and macOS. Its
 | English localization entries | 485 |
 | App icon images | 17 |
 
-The bundle is stored at the repository root because the IPA packaging script reads it there. The GitHub Actions workflow is [`.github/workflows/build-game-ipa.yml`](.github/workflows/build-game-ipa.yml); it packages the committed bundle and uploads the IPA plus SHA-256 checksum as the `Apex-OS-GTA-V-IPA` artifact for 7 days. The artifact and file names (`GTA-V.ipa` and `GTA-V.ipa.sha256`) are retained for compatibility.
+`PlayGTA5Native.app/` at the repository root is the committed upstream prebuilt app bundle, retained for reference and attribution. It is no longer packaged by the workflow; its compiled executable contains the upstream Mugoat UI.
 
 ## Repository layout
 
@@ -27,7 +29,7 @@ The bundle is stored at the repository root because the IPA packaging script rea
 ├── docs/                     # build and installation guide
 ├── ios/                      # iOS project inputs
 ├── launcher/                 # macOS Swift launcher
-├── PlayGTA5Native.app/       # committed iOS app bundle
+├── PlayGTA5Native.app/       # committed upstream prebuilt app bundle
 ├── src/
 ├── tests/
 ├── tools/                    # downloader, IPA packager, utilities
