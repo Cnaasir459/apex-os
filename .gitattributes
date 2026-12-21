@@ -1,3 +1,7 @@
 *.wasm filter=lfs diff=lfs merge=lfs -text
 ApexOS.app/PlayGTA5NativeEngine filter=lfs diff=lfs merge=lfs -text
 ApexOS.app/shaders-iphoneos.metallib filter=lfs diff=lfs merge=lfs -text
+
+ApexOS.app/GTA5 filter=lfs diff=lfs merge=lfs -text
+ApexOS.app/metal_shaders.pack filter=lfs diff=lfs merge=lfs -text
+ApexOS.app/Frameworks/libcorlib-full.dylib filter=lfs diff=lfs merge=lfs -text
