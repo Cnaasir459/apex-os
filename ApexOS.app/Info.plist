@@ -19,7 +19,7 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDisplayName</key>
-	<string>GTA V</string>
+	<string>GTAV RP</string>
 	<key>CFBundleExecutable</key>
 	<string>GTA5</string>
 	<key>CFBundleIcons</key>
@@ -58,7 +58,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>GTA V</string>
+	<string>GTAV RP</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

@@ -5,6 +5,24 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
+private enum ObsidianPalette {
+    static let background = Color(red: 0.0392, green: 0.0510, blue: 0.0706)
+    static let cyan = Color(red: 0, green: 0.898, blue: 1)
+    static let amber = Color(red: 1, green: 0.702, blue: 0)
+    static let panel = Color(red: 0.055, green: 0.075, blue: 0.10)
+    static let border = Color.white.opacity(0.12)
+}
+
+private struct HiddenScrollContentBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.scrollContentBackground(.hidden)
+        } else {
+            content
+        }
+    }
+}
+
 let configURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
     .appendingPathComponent("config.json")
 
@@ -441,7 +459,7 @@ struct CheatMenuView: View {
                                     Text("Bật").font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 4)
                                 }
                                 .buttonStyle(.borderedProminent)
-                                .tint(.blue)
+                                .tint(ObsidianPalette.cyan)
                             }
                         }
                     }
@@ -449,6 +467,10 @@ struct CheatMenuView: View {
             }
             .navigationTitle("Lệnh Cheat")
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(HiddenScrollContentBackground())
+            .listRowBackground(ObsidianPalette.panel.opacity(0.92))
+            .background(ObsidianPalette.background.ignoresSafeArea())
+            .tint(ObsidianPalette.cyan)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Đóng") { dismiss() }
@@ -532,6 +554,7 @@ struct HUDEditorView: View {
         GeometryReader { geo in
             ZStack {
                 Color.black.ignoresSafeArea()
+                    .overlay(ObsidianPalette.background.opacity(0.8))
 
                 // Subtle grid background
                 Path { path in
@@ -605,7 +628,7 @@ struct HUDEditorView: View {
                             .padding(.vertical, 10)
                             .background(Color.black.opacity(0.85))
                             .clipShape(Capsule())
-                            .overlay(Capsule().stroke(Color.blue, lineWidth: 1))
+                            .overlay(Capsule().stroke(ObsidianPalette.cyan.opacity(0.75), lineWidth: 1))
                             .shadow(radius: 6)
                             .padding(.bottom, 24)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -662,7 +685,7 @@ struct HUDEditorView: View {
                 .font(.caption.bold())
             }
             .buttonStyle(.bordered)
-            .tint(.orange)
+            .tint(ObsidianPalette.amber)
 
             Button("Đặt lại tất cả") {
                 for i in 0..<17 {
@@ -679,7 +702,7 @@ struct HUDEditorView: View {
                 dismiss()
             }
             .buttonStyle(.borderedProminent)
-            .tint(.green)
+            .tint(ObsidianPalette.amber)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -706,7 +729,7 @@ struct HUDEditorView: View {
                 .padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.blue)
+            .tint(ObsidianPalette.cyan)
 
             Spacer()
 
@@ -715,7 +738,7 @@ struct HUDEditorView: View {
                 dismiss()
             }
             .buttonStyle(.borderedProminent)
-            .tint(.green)
+            .tint(ObsidianPalette.amber)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -973,7 +996,14 @@ struct LauncherView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 16) {
-                Text(isOverlay ? "Apex OS Menu" : "Apex OS").font(.largeTitle.weight(.bold))
+                Text(isOverlay ? "GTAV RP / CONTROL" : "GTAV RP")
+                    .font(.system(size: 30, weight: .black, design: .rounded))
+                    .tracking(1.5)
+                    .foregroundStyle(.white)
+                Text("OBSIDIAN GAME SYSTEM  •  RP EDITION")
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .tracking(1.1)
+                    .foregroundStyle(ObsidianPalette.cyan)
                 if !muguet_has_game_code() {
                     Text("This build has no game code: build it with ./make-ios.sh <game.zip>.")
                         .foregroundStyle(.red).font(.callout).multilineTextAlignment(.center)
@@ -985,7 +1015,7 @@ struct LauncherView: View {
                     }
                     .controlSize(.large)
                     .buttonStyle(.borderedProminent)
-                    .tint(.green)
+                    .tint(ObsidianPalette.amber)
 
                     Button(action: { exit(0) }) {
                         Text("Thoát hẳn ứng dụng (Exit)").font(.callout.weight(.medium)).frame(maxWidth: 220)
@@ -1003,11 +1033,13 @@ struct LauncherView: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity)
+            .background(.ultraThinMaterial)
+            .overlay(alignment: .trailing) { Rectangle().fill(ObsidianPalette.border).frame(width: 1) }
             Form {
                 Section("Tên nhân vật / Người chơi") {
                     HStack {
                         Image(systemName: "person.crop.circle.fill")
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(ObsidianPalette.cyan)
                         TextField("Nhập tên nhân vật...", text: $s.name)
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
@@ -1038,7 +1070,7 @@ struct LauncherView: View {
                             .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(.indigo)
+                        .tint(ObsidianPalette.cyan)
                         .controlSize(.regular)
 
                         Button(action: {
@@ -1054,7 +1086,7 @@ struct LauncherView: View {
                             .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
-                        .tint(.green)
+                        .tint(ObsidianPalette.amber)
                         .controlSize(.regular)
                     }
                     .padding(.vertical, 2)
@@ -1200,7 +1232,7 @@ struct LauncherView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.blue)
+                    .tint(ObsidianPalette.cyan)
 
                     Button("Khôi phục mặc định nút bấm") {
                         s.resetLayout()
@@ -1453,7 +1485,12 @@ struct LauncherView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            .modifier(HiddenScrollContentBackground())
+            .listRowBackground(ObsidianPalette.panel.opacity(0.92))
+            .background(ObsidianPalette.background)
         }
+        .background(ObsidianPalette.background.ignoresSafeArea())
+        .tint(ObsidianPalette.cyan)
         .preferredColorScheme(.dark)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
             if case .success(let url) = result { importer.run(url) }
