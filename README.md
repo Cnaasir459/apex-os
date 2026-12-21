@@ -11,7 +11,7 @@ A native ARM64 launcher for compatible game files on iOS, iPadOS, and macOS. Its
 | Property | Value |
 |---|---|
 | Display name | GTAV RP |
-| Version / build | 1.1.3 (13) |
+| Version / build | 2.1 (21) |
 | Minimum iOS | 16.0 |
 | English localization entries | 485 |
 | App icon images | 17 |
