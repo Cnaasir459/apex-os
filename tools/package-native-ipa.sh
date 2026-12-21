@@ -2,12 +2,12 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-app_source="$repo_root/ApexOS.app"
+app_source="$repo_root/PlayGTA5Native.app"
 output_dir="${1:-$repo_root/build}"
 ipa_path="$output_dir/GTA-V.ipa"
 
 if [[ ! -d "$app_source" || ! -s "$app_source/Info.plist" ]]; then
-  echo "Missing committed Apex OS app bundle: $app_source" >&2
+  echo "Missing committed PlayGTA5Native app bundle: $app_source" >&2
   exit 1
 fi
 
@@ -16,25 +16,8 @@ stage_dir="$(mktemp -d)"
 trap 'rm -rf "$stage_dir"' EXIT
 mkdir -p "$stage_dir/Payload"
 
-ditto "$app_source" "$stage_dir/Payload/ApexOS.app"
-app_path="$stage_dir/Payload/ApexOS.app"
-
-# Compile the checked-in launch screen into the committed app bundle. The
-# launcher executable stays byte-for-byte intact; this only updates UI assets.
-xcrun ibtool --errors --warnings --notices \
-  --compile "$app_path/LaunchScreen.storyboardc" "$repo_root/ios/LaunchScreen.storyboard"
-python3 - "$app_path/Info.plist" <<'PY'
-import plistlib
-import sys
-
-path = sys.argv[1]
-with open(path, "rb") as source:
-    info = plistlib.load(source)
-info.pop("UILaunchScreen", None)
-info["UILaunchStoryboardName"] = "LaunchScreen"
-with open(path, "wb") as destination:
-    plistlib.dump(info, destination, fmt=plistlib.FMT_XML, sort_keys=False)
-PY
+ditto "$app_source" "$stage_dir/Payload/PlayGTA5Native.app"
+app_path="$stage_dir/Payload/PlayGTA5Native.app"
 
 # Apply an ad-hoc signature so the bundle is internally signed without a
 # developer certificate. Device installation may still require re-signing.
