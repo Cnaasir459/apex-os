@@ -26,7 +26,7 @@ const DEFAULT_CONFIG: &str = r#"{
 }
 "#;
 
-fn support_dir() -> PathBuf {
+pub(crate) fn support_dir() -> PathBuf {
     let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
     if cfg!(target_os = "ios") {
         return PathBuf::from(home).join("Documents");
@@ -149,7 +149,7 @@ const SETTING_VARS: &[&str] = &[
     "MUGUET_SCALE", "MUGUET_MOUSE_SENS", "MUGUET_TOUCH_SENS", "MUGUET_AIM_SENS", "MUGUET_AIM_MODE", "MUGUET_FIRE_AIM",
     "MUGUET_RES", "MUGUET_FULLSCREEN", "MUGUET_MUTE", "MUGUET_HOST", "MUGUET_SERVER", "MUGUET_ROOM", "MUGUET_NAME", "MUGUET_PVP",
     "MUGUET_MODE", "MUGUET_PROMOTION_SYNC", "MUGUET_DEEP_OPTIMIZATION", "MUGUET_BUTTON_SCALE", "MUGUET_BUTTON_OFFSET_X", "MUGUET_BUTTON_OFFSET_Y",
-    "MUGUET_BUTTON_OPACITY", "MUGUET_STICK_OFFSET_X", "MUGUET_STICK_OFFSET_Y"
+    "MUGUET_BUTTON_OPACITY", "MUGUET_STICK_OFFSET_X", "MUGUET_STICK_OFFSET_Y", "MUGUET_MAX_PLAYERS"
 ];
 
 #[no_mangle]
@@ -224,6 +224,8 @@ fn settings(cfg_path: &Path) -> Vec<String> {
     }
     if let Some(v) = text("player_name") { set_default("MUGUET_NAME", v); }
     set_default("MUGUET_PVP", if flag("pvp") { "1" } else { "0" });
+    let max_players = cfg.get("max_players").and_then(|v| v.as_u64()).unwrap_or(32).clamp(2, 64);
+    set_default("MUGUET_MAX_PLAYERS", max_players.to_string());
 
     let mut engine_args = Vec::new();
 
@@ -402,15 +404,28 @@ const LOW_RAM_POTATO_SETTINGS_XML: &str = r#"<?xml version="1.0" encoding="UTF-8
 #[no_mangle]
 pub extern "C" fn muguet_apply_low_ram_preset() -> bool {
     let base = support_dir().join("saves");
-    let paths = find_all_settings_files(&base);
-    for p in &paths {
-        let _ = std::fs::write(p, LOW_RAM_POTATO_SETTINGS_XML);
+    let mut ok = true;
+    for p in find_all_settings_files(&base) {
+        if let Err(e) = std::fs::write(&p, LOW_RAM_POTATO_SETTINGS_XML) {
+            eprintln!("[config] failed to write low-RAM preset to {}: {e}", p.display());
+            ok = false;
+        }
     }
-    let default_dir = base.join("userdata/Documents/Rockstar Games/GTA V");
-    let _ = std::fs::create_dir_all(&default_dir);
-    let _ = std::fs::write(default_dir.join("settings.xml"), LOW_RAM_POTATO_SETTINGS_XML);
-    eprintln!("[config] applied Low-RAM Potato Mode preset (target ~800MB - 1GB RAM)");
-    true
+    let default_path = base.join("userdata/Documents/Rockstar Games/GTA V/settings.xml");
+    if let Some(parent) = default_path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            eprintln!("[config] failed to create {}: {e}", parent.display());
+            ok = false;
+        }
+    }
+    if let Err(e) = std::fs::write(&default_path, LOW_RAM_POTATO_SETTINGS_XML) {
+        eprintln!("[config] failed to write low-RAM preset to {}: {e}", default_path.display());
+        ok = false;
+    }
+    if ok {
+        eprintln!("[config] applied Low-RAM Potato Mode preset (target ~800MB - 1GB RAM)");
+    }
+    ok
 }
 
 #[derive(Clone, Copy)]

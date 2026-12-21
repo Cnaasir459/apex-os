@@ -44,22 +44,28 @@ final class Importer: ObservableObject {
         p.standardOutput = out
         p.standardError = err
         out.fileHandleForReading.readabilityHandler = { h in
-            guard let text = String(data: h.availableData, encoding: .utf8) else { return }
+            let data = h.availableData
+            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
             for line in text.split(separator: "\n") {
                 let f = line.split(separator: " ")
                 if f.count == 3, f[0] == "progress", let d = Double(f[1]), let t = Double(f[2]), t > 0 {
-                    DispatchQueue.main.async { self.progress = d / t }
+                    DispatchQueue.main.async { self.progress = min(1, max(0, d / t)) }
                 }
             }
         }
         p.terminationHandler = { p in
             out.fileHandleForReading.readabilityHandler = nil
             let message = String(data: err.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            let lastLine = message.split(separator: "\n").last.map(String.init)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             DispatchQueue.main.async {
                 self.progress = nil
                 self.ready = gameReady()
-                if p.terminationStatus != 0 || !self.ready {
-                    self.error = "Import failed: " + (message.split(separator: "\n").last.map(String.init) ?? "unknown error")
+                if p.terminationStatus == 0 && self.ready {
+                    self.error = nil
+                } else if p.terminationStatus != 0 {
+                    self.error = "Import failed: " + (lastLine.isEmpty ? "unknown error" : lastLine)
+                } else {
+                    self.error = "Import finished, but required game files are still missing. Use a complete .zip containing data/ and b/."
                 }
             }
         }
@@ -85,33 +91,35 @@ final class Settings: ObservableObject {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
         extra = json
         if let v = json["start_mode"] as? Int, (1...2).contains(v) { mode = v }
-        if let v = json["scale"] as? Double { scale = v }
+        if let v = json["scale"] as? Double { scale = [0.5, 0.75, 1.0].min(by: { abs($0 - v) < abs($1 - v) }) ?? 0.5 }
         if let v = json["fullscreen"] as? Bool { fullscreen = v }
-        if let v = json["fps_limit"] as? Int { fps = v }
-        if let v = json["mouse_sensitivity"] as? Double { mouse = v }
+        if let v = json["fps_limit"] as? Int { fps = [30, 60, 0].min(by: { abs($0 - v) < abs($1 - v) }) ?? 60 }
+        if let v = json["mouse_sensitivity"] as? Double { mouse = max(0.5, min(6.0, v)) }
         if let v = json["mute"] as? Bool { mute = v }
         if let v = json["multiplayer"] as? Bool { multiplayer = v }
         if let v = json["host"] as? Bool { host = v }
         if let v = json["server"] as? String { server = v }
-        if let v = json["player_name"] as? String, !v.isEmpty { name = v }
+        if let v = json["player_name"] as? String, !v.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { name = v }
     }
 
     func save() throws {
         var json = extra
-        json["start_mode"] = mode
-        json["scale"] = scale
+        let trimmedServer = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        json["start_mode"] = (1...2).contains(mode) ? mode : 2
+        json["scale"] = [0.5, 0.75, 1.0].min(by: { abs($0 - scale) < abs($1 - scale) }) ?? 0.5
         json["fullscreen"] = fullscreen
-        json["fps_limit"] = fps
-        json["mouse_sensitivity"] = (mouse * 10).rounded() / 10
+        json["fps_limit"] = [30, 60, 0].min(by: { abs($0 - fps) < abs($1 - fps) }) ?? 60
+        json["mouse_sensitivity"] = ((max(0.5, min(6.0, mouse)) * 10).rounded() / 10)
         json["mute"] = mute
         json["multiplayer"] = multiplayer
         json["host"] = host
-        json["server"] = server.trimmingCharacters(in: .whitespaces)
-        json["player_name"] = name.trimmingCharacters(in: .whitespaces)
+        json["server"] = trimmedServer
+        json["player_name"] = trimmedName.isEmpty ? "Player" + String(Int.random(in: 100...999)) : trimmedName
         if json["extra_args"] == nil { json["extra_args"] = [String]() }
         try FileManager.default.createDirectory(at: configURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys])
-        try data.write(to: configURL)
+        try data.write(to: configURL, options: .atomic)
     }
 }
 
@@ -128,7 +136,7 @@ struct LauncherView: View {
             } else {
                 settingsView
             }
-            Text("proudly made by c22dev")
+            Text("GTAV RP • Based on Muguet by c22dev • GPL-3.0")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(24)
@@ -246,7 +254,7 @@ func localIPs() -> [String] {
 @main
 struct ApexOSLauncher: App {
     var body: some Scene {
-        WindowGroup("Apex OS") { LauncherView() }
+        WindowGroup("GTAV RP") { LauncherView() }
             .windowResizability(.contentSize)
     }
 }

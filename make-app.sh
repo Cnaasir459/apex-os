@@ -29,9 +29,11 @@ fi
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" target/release/apex-os-server "$APP/Contents/MacOS/"
+cp "$BIN" "$APP/Contents/MacOS/apex-os"
 swiftc -O -parse-as-library -target arm64-apple-macos14 launcher/Launcher.swift -o "$APP/Contents/MacOS/Launcher"
-cp assets/*.mp3 "$APP/Contents/Resources/"
+for audio in assets/*.mp3; do
+  if [ -e "$audio" ]; then cp "$audio" "$APP/Contents/Resources/"; fi
+done
 
 xcrun actool assets/apex-os.icon --compile "$APP/Contents/Resources" --app-icon apex-os --platform macosx \
   --minimum-deployment-target 14.0 --output-partial-info-plist "$(mktemp -d)/icon.plist" >/dev/null
@@ -41,15 +43,18 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Apex OS</string>
+  <key>CFBundleName</key><string>GTAV RP</string>
   <key>CFBundleDisplayName</key><string>GTAV RP</string>
   <key>CFBundleIdentifier</key><string>com.apex.ios</string>
   <key>CFBundleExecutable</key><string>Launcher</string>
   <key>CFBundleIconFile</key><string>apex-os</string>
   <key>CFBundleIconName</key><string>apex-os</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleLocalizations</key>
+  <array><string>en</string></array>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1</string>
-  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>2.1</string>
+  <key>CFBundleVersion</key><string>21</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>GCSupportsGameMode</key><true/>

@@ -450,7 +450,8 @@ fn net() -> Option<&'static Net> {
             std::thread::Builder::new()
                 .name("mp-server".into())
                 .spawn(|| {
-                    if let Err(e) = crate::server::run(proto::DEFAULT_PORT, 32) {
+                    let max_players = std::env::var("MUGUET_MAX_PLAYERS").ok().and_then(|v| v.parse().ok()).unwrap_or(32).clamp(2, 64);
+                    if let Err(e) = crate::server::run(proto::DEFAULT_PORT, max_players) {
                         eprintln!("[mp] cannot host on port {}: {e}", proto::DEFAULT_PORT);
                     }
                 })
