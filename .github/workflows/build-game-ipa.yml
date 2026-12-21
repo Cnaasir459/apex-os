@@ -1,4 +1,4 @@
-name: Package GTAV RP IPA
+name: Build and package GTAV RP IPA
 
 on:
   push:
@@ -17,17 +17,46 @@ concurrency:
 jobs:
   package:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
-      - name: Check out repository and app bundle
+      - name: Check out repository
         uses: actions/checkout@v4
         timeout-minutes: 10
         with:
-          lfs: true
+          lfs: false
 
-      - name: Package and sign IPA
+      - name: Install Rust 1.98.1 with iOS target
         shell: bash
-        run: bash tools/package-native-ipa.sh "$GITHUB_WORKSPACE/build"
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --target aarch64-apple-ios
+          rustup target add aarch64-apple-ios --toolchain 1.98.1
+
+      - name: Install XcodeGen
+        shell: bash
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Build Apex OS app and IPA from source
+        shell: bash
+        run: bash make-ios.sh --ipa
+
+      - name: Verify signed app and entitlements
+        shell: bash
+        run: |
+          app="target/ios-xcode/Build/Products/Release-iphoneos/ApexOS.app"
+          codesign --verify --deep --strict "$app"
+          codesign -d --entitlements :- "$app"
+          plutil -p "$app/Info.plist" | grep -E 'CFBundleDisplayName|CFBundleShortVersionString|CFBundleVersion|MinimumOSVersion|LSSupportsGameMode|UIFileSharingEnabled'
+
+      - name: Name IPA artifact and generate checksum
+        shell: bash
+        run: |
+          cp build/ApexOS.ipa build/GTA-V.ipa
+          (cd build && shasum -a 256 GTA-V.ipa > GTA-V.ipa.sha256)
+          ls -lh build/GTA-V.ipa build/GTA-V.ipa.sha256
+          cat build/GTA-V.ipa.sha256
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
