@@ -19,9 +19,15 @@ mkdir -p "$stage_dir/Payload"
 ditto "$app_source" "$stage_dir/Payload/PlayGTA5Native.app"
 app_path="$stage_dir/Payload/PlayGTA5Native.app"
 
-# Apply an ad-hoc signature so the bundle is internally signed without a
-# developer certificate. Device installation may still require re-signing.
-codesign --force --deep --sign - --timestamp=none "$app_path"
+entitlements="$repo_root/ios/ApexOS-sideload.entitlements"
+if [[ ! -s "$entitlements" ]]; then
+  echo "Missing entitlements file: $entitlements" >&2
+  exit 1
+fi
+
+# Apply an ad-hoc signature with memory entitlements so the bundle preserves
+# increased-memory-limit and extended-virtual-addressing.
+codesign --force --deep --sign - --entitlements "$entitlements" --generate-entitlement-der --timestamp=none "$app_path"
 codesign --verify --deep --strict "$app_path"
 plutil -lint "$app_path/Info.plist"
 
