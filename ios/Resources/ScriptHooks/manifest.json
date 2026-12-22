@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "nativeExecutionAvailable": false,
+  "reason": "These reference script-hook assemblies are Windows .NET DLLs and cannot execute on iOS. Only the text configuration and this metadata manifest are bundled for native reference.",
+  "config": "ScriptHookVDotNet.ini",
+  "configSha256": "6991fceeb953a1fec2d6d60017b93350474a62b05a52121d4cf92217008f8d9a",
+  "bundledBinaries": false,
+  "hooks": [
+    {
+      "name": "RagePluginHook.dll",
+      "role": "Windows script-hook host assembly",
+      "sizeBytes": 1246720,
+      "sha256": "b2bba3d27649b50307ed21b5916c098558b6c79d7417710ee2469b361ab69d14",
+      "platform": "windows-dotnet",
+      "bundled": false,
+      "executableOnIOS": false
+    },
+    {
+      "name": "ScriptHookVDotNet.Core.dll",
+      "role": "Windows .NET ScriptHookVDotNet core assembly",
+      "sizeBytes": 13128192,
+      "sha256": "10907219523ffa93edfb1dc9e680343f1feb462d731c59a23811daddd5b1c10e",
+      "platform": "windows-dotnet",
+      "bundled": false,
+      "executableOnIOS": false
+    },
+    {
+      "name": "ScriptHookVDotNet2.dll",
+      "role": "Windows .NET ScriptHookVDotNet API 2 assembly",
+      "sizeBytes": 945664,
+      "sha256": "feac1e59b81de96bc9a1bda53cbe1e9f29e195207514739320b3272d81bb3ec0",
+      "platform": "windows-dotnet",
+      "bundled": false,
+      "executableOnIOS": false
+    },
+    {
+      "name": "ScriptHookVDotNet3.dll",
+      "role": "Windows .NET ScriptHookVDotNet API 3 assembly",
+      "sizeBytes": 1437184,
+      "sha256": "79c3d5d88146c0ce56855800ea6e4cf2f5d26fe8ab0305f3657f05069d3cbb29",
+      "platform": "windows-dotnet",
+      "bundled": false,
+      "executableOnIOS": false
+    },
+    {
+      "name": "System.Windows.Forms.dll",
+      "role": "Windows Forms support assembly",
+      "sizeBytes": 12288,
+      "sha256": "bf7648efcfa6c985fd752db59872cd943b5aaa131215305f522741e3747f42b1",
+      "platform": "windows-dotnet",
+      "bundled": false,
+      "executableOnIOS": false
+    }
+  ]
+}

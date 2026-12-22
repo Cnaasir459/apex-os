@@ -222,6 +222,7 @@ enum Grip {
 struct Btn {
     view: Retained<AnyObject>,
     label: Retained<AnyObject>,
+    icon: Retained<AnyObject>,
     center: (f64, f64),
     radius: f64,
 }
@@ -299,6 +300,45 @@ fn label(parent: &AnyObject, r: f64) -> Retained<AnyObject> {
 fn set_text(l: &AnyObject, text: &str) {
     unsafe { let _: () = msg_send![l, setText: &*NSString::from_str(text)]; }
 }
+fn control_icon(idx: usize, in_car: bool) -> Option<&'static str> {
+    Some(match idx {
+        0 => if in_car { "icon_gas" } else { "icon_fire" },
+        1 => if in_car { "icon_brake" } else { "icon_aim" },
+        2 => if in_car { "icon_handbrake" } else { "icon_jump" },
+        3 => "icon_enter_exit",
+        4 => if in_car { "icon_horn" } else { "icon_reload" },
+        5 => "icon_weapons",
+        6 => if in_car { "icon_radio" } else { "icon_cover" },
+        7 => if in_car { "icon_look_back" } else { "icon_crouch" },
+        8 => "icon_camera",
+        9 => "icon_settings",
+        10 => "icon_pause",
+        11 => "icon_phone",
+        12 => "icon_prompt_option",
+        13 => "icon_switch_character",
+        14 => "icon_look",
+        15 => "icon_fire",
+        16 => return None,
+        17 => "icon_tab_left",
+        18 => "icon_left",
+        19 => "icon_up",
+        20 => "icon_down",
+        21 => "icon_right",
+        22 => "icon_accept",
+        23 => "icon_back",
+        24 => "icon_tab_right",
+        _ => return None,
+    })
+}
+fn set_icon(view: &AnyObject, name: Option<&str>) {
+    unsafe {
+        let image: Option<Retained<AnyObject>> = name.map(|name| {
+            msg_send![class!(UIImage), imageNamed: &*NSString::from_str(name)]
+        });
+        let _: () = msg_send![view, setImage: image.as_deref()];
+        let _: () = msg_send![view, setHidden: image.is_none()];
+    }
+}
 fn set_hidden(v: &AnyObject, hidden: bool) {
     unsafe { let _: () = msg_send![v, setHidden: hidden]; }
 }
@@ -350,7 +390,13 @@ pub fn install(window: &Window) {
             center.1 += c_dy;
             let view = circle(&root, center, r, 1.0, button_opacity());
             let label = label(&view, r);
-            Btn { view, label, center, radius: r }
+            let icon: Retained<AnyObject> = unsafe { msg_send![class!(UIImageView), new] };
+            unsafe {
+                let _: () = msg_send![&*icon, setContentMode: 1isize];
+                let _: () = msg_send![&*icon, setUserInteractionEnabled: false];
+                let _: () = msg_send![&*view, addSubview: &*icon];
+            }
+            Btn { view, label, icon, center, radius: r }
         })
         .collect();
     let (j_dx, j_dy, j_scale) = custom_button_layout(16);
@@ -455,6 +501,9 @@ impl Overlay {
             let b = &self.buttons[i];
             set_hidden(&b.view, act.is_none());
             if let Some((text, _)) = act { set_text(&b.label, text); }
+            let icon = act.and_then(|_| control_icon(i, self.in_car));
+            set_icon(&b.icon, icon);
+            set_hidden(&b.label, act.is_some() && icon.is_some());
         }
         set_hidden(&self.stick_base, self.direct_touch());
         set_hidden(&self.stick_knob, self.direct_touch());
@@ -487,6 +536,8 @@ impl Overlay {
                 let layer: Retained<AnyObject> = msg_send![&*b.view, layer];
                 let _: () = msg_send![&*layer, setCornerRadius: b.radius];
                 let _: () = msg_send![&*b.label, setFrame: rect(0.0, 0.0, b.radius * 2.0, b.radius * 2.0)];
+                let inset = b.radius * 0.22;
+                let _: () = msg_send![&*b.icon, setFrame: rect(inset, inset, b.radius * 2.0 - inset * 2.0, b.radius * 2.0 - inset * 2.0)];
             }
         }
 

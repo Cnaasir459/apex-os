@@ -16,6 +16,16 @@ for a in "$@"; do
   esac
 done
 
+# Keep game code outside the checkout. A caller may pass the file directly or
+# set MUGUET_GAME_WASM; the sibling path is convenient for local builds.
+if [ -z "$ZIP" ]; then
+  if [ -n "${MUGUET_GAME_WASM:-}" ]; then
+    ZIP="$MUGUET_GAME_WASM"
+  elif [ -f "../game.wasm" ]; then
+    ZIP="../game.wasm"
+  fi
+fi
+
 TEAM="${TEAM:-}"
 if [ "$MODE" != "--ipa" ] && [ -z "$TEAM" ]; then echo "set TEAM=<your Apple developer team id>"; exit 1; fi
 BUNDLE_ID="${BUNDLE_ID:-com.apex.ios}"
@@ -31,6 +41,7 @@ export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$HOME=/home --remap-path-prefix=$PWD=/apex-os"
 
 if [ -n "$ZIP" ]; then
+  [ -f "$ZIP" ] || { echo "game input not found: $ZIP" >&2; exit 1; }
   cargo build --release
   mkdir -p target/ios-game
   case "$ZIP" in

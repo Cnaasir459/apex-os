@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "default": "en",
+  "format": "utf8-json-dictionary",
+  "locales": [
+    {
+      "code": "ar",
+      "file": "ar.json",
+      "strings": 385
+    },
+    {
+      "code": "bg",
+      "file": "bg.json",
+      "strings": 1110
+    },
+    {
+      "code": "de",
+      "file": "de.json",
+      "strings": 1115
+    },
+    {
+      "code": "en",
+      "file": "en.json",
+      "strings": 1125
+    },
+    {
+      "code": "es-419",
+      "file": "es-419.json",
+      "strings": 1115
+    },
+    {
+      "code": "es",
+      "file": "es.json",
+      "strings": 1115
+    },
+    {
+      "code": "fil",
+      "file": "fil.json",
+      "strings": 108
+    },
+    {
+      "code": "fr",
+      "file": "fr.json",
+      "strings": 1115
+    },
+    {
+      "code": "he",
+      "file": "he.json",
+      "strings": 206
+    },
+    {
+      "code": "it",
+      "file": "it.json",
+      "strings": 1115
+    },
+    {
+      "code": "ja",
+      "file": "ja.json",
+      "strings": 1115
+    },
+    {
+      "code": "ko",
+      "file": "ko.json",
+      "strings": 1115
+    },
+    {
+      "code": "pl",
+      "file": "pl.json",
+      "strings": 1115
+    },
+    {
+      "code": "pt-BR",
+      "file": "pt-BR.json",
+      "strings": 1115
+    },
+    {
+      "code": "ru",
+      "file": "ru.json",
+      "strings": 1115
+    },
+    {
+      "code": "tr",
+      "file": "tr.json",
+      "strings": 343
+    },
+    {
+      "code": "uk",
+      "file": "uk.json",
+      "strings": 205
+    },
+    {
+      "code": "uz",
+      "file": "uz.json",
+      "strings": 676
+    },
+    {
+      "code": "vi",
+      "file": "vi.json",
+      "strings": 310
+    },
+    {
+      "code": "zh-Hans",
+      "file": "zh-Hans.json",
+      "strings": 1115
+    },
+    {
+      "code": "zh-Hant",
+      "file": "zh-Hant.json",
+      "strings": 1115
+    }
+  ]
+}

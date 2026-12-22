@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "assetCatalog": "ios/Assets.xcassets/ControlIcons",
+  "icons": [
+    "icon_accept",
+    "icon_aim",
+    "icon_back",
+    "icon_brake",
+    "icon_camera",
+    "icon_cover",
+    "icon_crouch",
+    "icon_detonate",
+    "icon_dive",
+    "icon_down",
+    "icon_duck",
+    "icon_enter_exit",
+    "icon_fire",
+    "icon_gas",
+    "icon_gyro",
+    "icon_handbrake",
+    "icon_horn",
+    "icon_interact",
+    "icon_jump",
+    "icon_landing_gear",
+    "icon_lean_back",
+    "icon_lean_forward",
+    "icon_left",
+    "icon_lights",
+    "icon_look",
+    "icon_look_back",
+    "icon_pause",
+    "icon_phone",
+    "icon_phone_option",
+    "icon_prompt_option",
+    "icon_radio",
+    "icon_reload",
+    "icon_right",
+    "icon_roof",
+    "icon_script_a",
+    "icon_script_b",
+    "icon_script_lb",
+    "icon_script_ls",
+    "icon_script_lt",
+    "icon_script_ltrt",
+    "icon_script_rb",
+    "icon_script_rs",
+    "icon_script_rt",
+    "icon_script_x",
+    "icon_script_y",
+    "icon_settings",
+    "icon_special",
+    "icon_special_ability",
+    "icon_sprint",
+    "icon_steer_left",
+    "icon_steer_right",
+    "icon_surface",
+    "icon_switch_character",
+    "icon_tab_left",
+    "icon_tab_right",
+    "icon_taxi_hurry",
+    "icon_taxi_stop",
+    "icon_throttle_down",
+    "icon_throttle_up",
+    "icon_tow_arm_down",
+    "icon_tow_arm_up",
+    "icon_tow_hook",
+    "icon_up",
+    "icon_vehicle_weapon",
+    "icon_weapon_next",
+    "icon_weapon_prev",
+    "icon_weapons",
+    "icon_yaw_left",
+    "icon_yaw_right",
+    "icon_zoom_in",
+    "icon_zoom_out"
+  ],
+  "controls": [
+    {
+      "id": 0,
+      "control": "FIRE / GAS",
+      "onFoot": "icon_fire",
+      "inCar": "icon_gas"
+    },
+    {
+      "id": 1,
+      "control": "AIM / BRAKE",
+      "onFoot": "icon_aim",
+      "inCar": "icon_brake"
+    },
+    {
+      "id": 2,
+      "control": "JUMP / HANDBRAKE",
+      "onFoot": "icon_jump",
+      "inCar": "icon_handbrake"
+    },
+    {
+      "id": 3,
+      "control": "ENTER / EXIT",
+      "onFoot": "icon_enter_exit",
+      "inCar": "icon_enter_exit"
+    },
+    {
+      "id": 4,
+      "control": "RELOAD / HORN",
+      "onFoot": "icon_reload",
+      "inCar": "icon_horn"
+    },
+    {
+      "id": 5,
+      "control": "WEAPON",
+      "onFoot": "icon_weapons",
+      "inCar": "icon_weapons"
+    },
+    {
+      "id": 6,
+      "control": "COVER / RADIO",
+      "onFoot": "icon_cover",
+      "inCar": "icon_radio"
+    },
+    {
+      "id": 7,
+      "control": "CROUCH / LOOK BACK",
+      "onFoot": "icon_crouch",
+      "inCar": "icon_look_back"
+    },
+    {
+      "id": 8,
+      "control": "CAMERA",
+      "onFoot": "icon_camera",
+      "inCar": "icon_camera"
+    },
+    {
+      "id": 9,
+      "control": "MENU",
+      "onFoot": "icon_settings",
+      "inCar": "icon_settings"
+    },
+    {
+      "id": 10,
+      "control": "PAUSE",
+      "onFoot": "icon_pause",
+      "inCar": "icon_pause"
+    },
+    {
+      "id": 11,
+      "control": "PHONE",
+      "onFoot": "icon_phone",
+      "inCar": "icon_phone"
+    },
+    {
+      "id": 12,
+      "control": "MENU KEYS",
+      "onFoot": "icon_prompt_option",
+      "inCar": "icon_prompt_option"
+    },
+    {
+      "id": 13,
+      "control": "SWITCH",
+      "onFoot": "icon_switch_character",
+      "inCar": "icon_switch_character"
+    },
+    {
+      "id": 14,
+      "control": "FIRST PERSON",
+      "onFoot": "icon_look",
+      "inCar": "icon_look"
+    },
+    {
+      "id": 15,
+      "control": "FIRE ALT",
+      "onFoot": "icon_fire",
+      "inCar": null
+    },
+    {
+      "id": 16,
+      "control": "JOYSTICK",
+      "onFoot": "icon_surface",
+      "inCar": "icon_surface"
+    },
+    {
+      "id": 17,
+      "control": "NAV TAB LEFT",
+      "onFoot": "icon_tab_left",
+      "inCar": "icon_tab_left"
+    },
+    {
+      "id": 18,
+      "control": "NAV LEFT",
+      "onFoot": "icon_left",
+      "inCar": "icon_left"
+    },
+    {
+      "id": 19,
+      "control": "NAV UP",
+      "onFoot": "icon_up",
+      "inCar": "icon_up"
+    },
+    {
+      "id": 20,
+      "control": "NAV DOWN",
+      "onFoot": "icon_down",
+      "inCar": "icon_down"
+    },
+    {
+      "id": 21,
+      "control": "NAV RIGHT",
+      "onFoot": "icon_right",
+      "inCar": "icon_right"
+    },
+    {
+      "id": 22,
+      "control": "NAV ACCEPT",
+      "onFoot": "icon_accept",
+      "inCar": "icon_accept"
+    },
+    {
+      "id": 23,
+      "control": "NAV BACK",
+      "onFoot": "icon_back",
+      "inCar": "icon_back"
+    },
+    {
+      "id": 24,
+      "control": "NAV TAB RIGHT",
+      "onFoot": "icon_tab_right",
+      "inCar": "icon_tab_right"
+    }
+  ]
+}

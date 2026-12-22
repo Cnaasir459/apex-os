@@ -23,20 +23,24 @@ Run commands from the repository root.
 sh make-ios.sh --ipa
 
 # Optional: embed game code AOT-precompiled from your own legally obtained archive
-./make-ios.sh /path/to/game.zip --ipa
+./make-ios.sh /path/to/game.wasm --ipa
+# Or put ../game.wasm beside the checkout, or set MUGUET_GAME_WASM=/path/to/game.wasm
+MUGUET_GAME_WASM=/path/to/game.wasm ./make-ios.sh --ipa
 
 # Build and install to a connected, provisioned device
 TEAM=YOUR_TEAM_ID ./make-ios.sh /path/to/game.zip --install
 ```
 
-The archive must contain an entry matching `b/<build>/game.wasm`. During a local archive build, `make-ios.sh` runs:
+The input can be a standalone `.wasm` file or an archive containing `b/<build>/game.wasm`. During a local build, `make-ios.sh` runs:
 
 1. `--patch` to apply source-level multiplayer hooks to the WebAssembly module.
 2. `wasm-opt -O3` if available.
 3. `--precompile-ios` to produce an `aarch64-apple-ios` precompiled module (`.cwasm`).
 4. Embeds that precompiled code into the executable via `MUGUET_GAME_CODE`.
 
-Never commit the archive, extracted `game.wasm`, generated `.cwasm`, or other game data. The source-only build intentionally has no embedded game code: its launcher opens and can import game data, but Play remains disabled and the status shows game code missing. Build with `<game.zip>` to produce an app with embedded game code.
+Never commit the archive, `game.wasm`, generated `.cwasm`, or other game data. `.wasm` and `.cwasm` are ignored by Git. The source-only build intentionally has no embedded game code: its launcher opens and can import game data, but Play remains disabled and the status shows game code missing. CI stays source-only because the private game module is not stored in the public repository; use the local path option above to produce an app with embedded game code.
+
+The icon PNGs are compiled through `ios/Assets.xcassets/ControlIcons` and used by the Swift HUD editor and Rust touch overlay. The localization and ScriptHookVDotNet reference configuration JSON/text files are copied into the app resources. The script-hook manifest documents Windows-only DLL metadata; those DLLs are not bundled or executable on iOS.
 
 `--ipa` creates `build/ApexOS.ipa` and `build/ApexOS.ipa.sha256`. Installation via `--install` needs an Apple developer team and a connected device.
 

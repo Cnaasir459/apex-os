@@ -1342,6 +1342,38 @@ let HUD_BUTTON_DEFS: [HUDButtonDef] = [
     HUDButtonDef(id: 16, name: "JOYSTICK (Movement Stick)", label: "", anchorType: .stick, baseOffset: .zero, baseRadius: 58)
 ]
 
+private enum ControlIcon {
+    static func asset(for id: Int, inVehicle: Bool = false) -> String? {
+        switch id {
+        case 0: return inVehicle ? "icon_gas" : "icon_fire"
+        case 1: return inVehicle ? "icon_brake" : "icon_aim"
+        case 2: return inVehicle ? "icon_handbrake" : "icon_jump"
+        case 3: return "icon_enter_exit"
+        case 4: return inVehicle ? "icon_horn" : "icon_reload"
+        case 5: return "icon_weapons"
+        case 6: return inVehicle ? "icon_radio" : "icon_cover"
+        case 7: return inVehicle ? "icon_look_back" : "icon_crouch"
+        case 8: return "icon_camera"
+        case 9: return "icon_settings"
+        case 10: return "icon_pause"
+        case 11: return "icon_phone"
+        case 12: return "icon_prompt_option"
+        case 13: return "icon_switch_character"
+        case 14: return "icon_look"
+        case 15: return "icon_fire"
+        case 17: return "icon_tab_left"
+        case 18: return "icon_left"
+        case 19: return "icon_up"
+        case 20: return "icon_down"
+        case 21: return "icon_right"
+        case 22: return "icon_accept"
+        case 23: return "icon_back"
+        case 24: return "icon_tab_right"
+        default: return nil
+        }
+    }
+}
+
 struct HUDEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var settings: Settings
@@ -1621,10 +1653,18 @@ struct HUDEditorView: View {
                     .frame(width: diameter, height: diameter)
                     .shadow(color: isSelected ? Color.yellow.opacity(0.8) : Color.black.opacity(0.3), radius: isSelected ? 6 : 2)
 
-                Text(def.label)
-                    .font(.system(size: max(8, min(16, radius * 0.42)), weight: .bold))
-                    .foregroundColor(Color.white.opacity(0.95))
-                    .multilineTextAlignment(.center)
+                if let asset = ControlIcon.asset(for: def.id) {
+                    Image(asset)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: diameter * 0.58, height: diameter * 0.58)
+                        .opacity(0.95)
+                } else {
+                    Text(def.label)
+                        .font(.system(size: max(8, min(16, radius * 0.42)), weight: .bold))
+                        .foregroundColor(Color.white.opacity(0.95))
+                        .multilineTextAlignment(.center)
+                }
             }
         }
         .frame(width: diameter, height: diameter)

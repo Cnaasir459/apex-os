@@ -13,6 +13,9 @@ targets:
       - path: stub.c
       - path: LaunchScreen.storyboard
       - path: Assets.xcassets
+    resources:
+      - path: Resources/Localization
+      - path: Resources/ScriptHooks
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.apex.ios
