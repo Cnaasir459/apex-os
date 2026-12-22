@@ -4,7 +4,7 @@
 name: ApexOS
 options:
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
 targets:
   ApexOS:
     type: application
@@ -32,5 +32,5 @@ targets:
         basedOnDependencyAnalysis: false
         script: |
           set -e
-          xcrun vtool -set-build-version ios 16.0 26.0 -replace -output "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" \
+          xcrun vtool -set-build-version ios 15.0 26.0 -replace -output "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" \
             "$SRCROOT/../target/ios/aarch64-apple-ios/release/apex-os"

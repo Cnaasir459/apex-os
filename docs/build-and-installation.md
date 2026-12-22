@@ -31,11 +31,11 @@ TEAM=YOUR_TEAM_ID ./make-ios.sh /path/to/game.zip --install
 ./make-app.sh /path/to/game.zip
 ```
 
-The iOS build uses `ios/Launcher.swift` and the XcodeGen specification in `ios/project.yml`. `--ipa` creates `build/ApexOS.ipa`; installation via `--install` needs a configured Apple development team and a connected device. The macOS script creates `build/ApexOS.app`. The separate `PlayGTA5Native.app/` bundle is the committed upstream prebuilt reference app and is not used by the source build or the GitHub Actions workflow.
+The iOS build uses `ios/Launcher.swift` and the XcodeGen specification in `ios/project.yml`. `--ipa` creates `build/ApexOS.ipa`; installation via `--install` needs a configured Apple development team and a connected device. The macOS script creates `build/ApexOS.app`. The separate `PlayGTA5Native.app/` bundle is the committed app packaged by the GitHub Actions workflow.
 
-## Build the iOS app with GitHub Actions
+## Build the committed iOS app with GitHub Actions
 
-Open **Actions → Build and package GTAV RP IPA → Run workflow** on the repository's `main` branch. The workflow installs Rust 1.98.1 with the iOS target and XcodeGen, pulls the tracked `game.wasm` LFS asset, builds `ApexOS.app` from source with `make-ios.sh game.wasm --ipa` so the precompiled game code is embedded, verifies the signed app and entitlements, and uploads the `Apex-OS-GTA-V-IPA` artifact within 7 days; it contains `GTA-V.ipa` and `GTA-V.ipa.sha256`. Game data and shaders are not embedded, so import them in the app after installation.
+Open **Actions → Package GTAV RP IPA → Run workflow** on the repository's `main` branch. The workflow packages the root `PlayGTA5Native.app/` bundle using `tools/package-native-ipa.sh`. Download the `Apex-OS-GTA-V-IPA` artifact within 7 days; it contains `GTA-V.ipa` and `GTA-V.ipa.sha256`.
 
 The workflow's ad-hoc signature is not a substitute for signing with a certificate/profile accepted by the target device. Before installation, re-sign or import the IPA through a trusted sideloading tool, and retain the app's required entitlements. Availability and behavior depend on the signing method and device.
 

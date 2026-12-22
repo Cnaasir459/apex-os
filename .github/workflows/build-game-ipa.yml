@@ -1,4 +1,4 @@
-name: Build and package GTAV RP IPA
+name: Package GTAV RP IPA
 
 on:
   push:
@@ -17,53 +17,17 @@ concurrency:
 jobs:
   package:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 30
     steps:
-      - name: Check out repository
+      - name: Check out repository and app bundle
         uses: actions/checkout@v4
         timeout-minutes: 10
         with:
-          lfs: false
+          lfs: true
 
-      - name: Pull embedded game code
+      - name: Package and sign IPA
         shell: bash
-        run: git lfs pull --include="game.wasm"
-
-      - name: Install Rust 1.98.1 with iOS target
-        shell: bash
-        run: |
-          rustup toolchain install 1.98.1 --profile minimal --target aarch64-apple-ios
-          rustup target add aarch64-apple-ios --toolchain 1.98.1
-
-      - name: Install XcodeGen
-        shell: bash
-        run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-
-      - name: Build Apex OS app and IPA from source
-        shell: bash
-        run: bash make-ios.sh game.wasm --ipa
-
-      - name: Verify signed app and entitlements
-        shell: bash
-        run: |
-          app="target/ios-xcode/Build/Products/Release-iphoneos/ApexOS.app"
-          codesign --verify --deep --strict "$app"
-          codesign -d --entitlements :- "$app"
-          plutil -p "$app/Info.plist" | grep -E 'CFBundleDisplayName|CFBundleShortVersionString|CFBundleVersion|MinimumOSVersion|LSSupportsGameMode|UIFileSharingEnabled'
-          test "$(stat -f%z "$app/apex-os")" -gt 20000000
-          xcrun otool -l "$app/apex-os" | grep -q '__GAME'
-          ls -lh "$app/apex-os"
-
-      - name: Name IPA artifact and generate checksum
-        shell: bash
-        run: |
-          cp build/ApexOS.ipa build/GTA-V.ipa
-          (cd build && shasum -a 256 GTA-V.ipa > GTA-V.ipa.sha256)
-          ls -lh build/GTA-V.ipa build/GTA-V.ipa.sha256
-          cat build/GTA-V.ipa.sha256
+        run: bash tools/package-native-ipa.sh "$GITHUB_WORKSPACE/build"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4

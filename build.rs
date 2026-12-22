@@ -24,7 +24,7 @@ fn main() {
     let swiftc = xcrun(&["--sdk", "iphoneos", "-f", "swiftc"]);
     let status = Command::new(&swiftc)
         .args(["-parse-as-library", "-emit-library", "-static", "-O", "-module-name", "ApexOSLauncher"])
-        .args(["-target", "arm64-apple-ios16.0", "-sdk", &sdk])
+        .args(["-target", "arm64-apple-ios15.0", "-sdk", &sdk])
         .arg("ios/Launcher.swift")
         .arg("-o")
         .arg(format!("{out}/libapexoslauncher.a"))
