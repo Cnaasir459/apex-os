@@ -128,11 +128,23 @@ pub fn setup() -> anyhow::Result<Startup> {
     crate::touch::update_settings_from_env();
 
     set_default("MUGUET_FSROOT", support.join("saves"));
-    let build = locate();
     #[cfg(not(target_os = "ios"))]
-    let build = build?;
+    let build = locate()?;
+    // On iOS the launcher must be able to open before game data is imported so
+    // the user can install a .zip from Files. Use an absolute placeholder under
+    // the app's support directory instead of `PathBuf::default()` (whose
+    // `join("game.wasm")` produced a relative path that looked like installed
+    // data). `validate_game_files()` and `load_module()` still reject missing
+    // data before any game module is loaded, and `game_ready()` reports false
+    // to the launcher UI so it shows the missing-game-data state.
     #[cfg(target_os = "ios")]
-    let build = build.unwrap_or_default();
+    let build = match locate() {
+        Ok(build) => build,
+        Err(e) => {
+            eprintln!("[config] {e:#}; opening launcher in missing-game-data state");
+            support.join("missing-game-data")
+        }
+    };
     Ok(Startup { wasm_path: build.join("game.wasm"), cache_dir: support, engine_args })
 }
 

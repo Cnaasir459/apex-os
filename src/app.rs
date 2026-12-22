@@ -10,8 +10,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{ModifiersState, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
-const TITLE: &str = "GTAV RP";
-const PICK_TITLE: &str = "GTAV RP — loading: press Enter for Story Mode, or Space then 5 for Sandbox";
+const TITLE: &str = "APEX OS";
+const PICK_TITLE: &str = "APEX OS — loading: press Enter for Story Mode, or Space then 5 for Sandbox";
 static ENGINE_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 static STARTUP_STATUS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -192,7 +192,7 @@ impl ApplicationHandler for App {
             gpu::SUSPENDED.store(true, std::sync::atomic::Ordering::Relaxed);
             input::set_focus(false);
             #[cfg(target_os = "ios")]
-            crate::touch::loading(Some(&format!("Game stopped\n{message}\nReopen GTAV RP to share its diagnostic log.")));
+            crate::touch::loading(Some(&format!("Game stopped\n{message}\nReopen APEX OS to share its diagnostic log.")));
         }
         if let Some(rx) = &self.runtime_rx {
             match rx.try_recv() {
@@ -212,7 +212,7 @@ impl ApplicationHandler for App {
                     self.runtime_rx = None;
                     self.startup_since = None;
                     #[cfg(target_os = "ios")]
-                    crate::touch::loading(Some("Runtime preparation failed. Reopen GTAV RP and share its diagnostic log."));
+                    crate::touch::loading(Some("Runtime preparation failed. Reopen APEX OS and share its diagnostic log."));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
             }
@@ -229,7 +229,7 @@ impl ApplicationHandler for App {
                     self.startup_stage, gpu::STARTED.load(std::sync::atomic::Ordering::Relaxed),
                     gpu::OCCLUDED.load(std::sync::atomic::Ordering::Relaxed), gpu::SUSPENDED.load(std::sync::atomic::Ordering::Relaxed));
                 #[cfg(target_os = "ios")]
-                crate::touch::loading(Some(&format!("{}\nNo video frame after 45 seconds. The game is still starting up.\nIf it does not continue, reopen GTAV RP and share apex-os-runtime.log.", self.startup_stage)));
+                crate::touch::loading(Some(&format!("{}\nNo video frame after 45 seconds. The game is still starting up.\nIf it does not continue, reopen APEX OS and share apex-os-runtime.log.", self.startup_stage)));
             }
         }
         #[allow(unused_mut)]
@@ -291,7 +291,7 @@ impl App {
             self.startup_since = None;
             eprintln!("[host] cannot prepare runtime: {e}");
             #[cfg(target_os = "ios")]
-            crate::touch::loading(Some("Unable to prepare runtime. Reopen GTAV RP and use lower graphics settings."));
+            crate::touch::loading(Some("Unable to prepare runtime. Reopen APEX OS and use lower graphics settings."));
         }
     }
 

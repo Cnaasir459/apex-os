@@ -17,7 +17,7 @@
                             <imageView opaque="NO" clipsSubviews="YES" userInteractionEnabled="NO" contentMode="scaleAspectFit" image="BlackportIcon60x60" translatesAutoresizingMaskIntoConstraints="NO" id="launch-logo">
                                 <rect key="frame" x="362" y="48" width="128" height="128"/>
                             </imageView>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="GTAV RP" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="launch-title">
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="APEX OS" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="launch-title">
                                 <rect key="frame" x="276" y="202" width="300" height="52"/>
                                 <fontDescription key="fontDescription" type="boldSystem" pointSize="42"/>
                                 <color key="textColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
@@ -27,7 +27,7 @@
                                 <fontDescription key="fontDescription" type="system" pointSize="14"/>
                                 <color key="textColor" white="0.72" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                             </label>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="RP EDITION  •  INITIALIZING" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="launch-rebuild">
+                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="SOURCE EDITION  •  INITIALIZING" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="launch-rebuild">
                                 <rect key="frame" x="276" y="298" width="300" height="20"/>
                                 <fontDescription key="fontDescription" type="system" pointSize="14"/>
                                 <color key="textColor" red="0.59" green="0.75" blue="0.84" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>

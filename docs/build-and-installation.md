@@ -2,7 +2,7 @@
 
 ## Requirements
 
-For source builds, use macOS with Xcode and its iOS SDK, Command Line Tools, Rust 1.98.1, the `aarch64-apple-ios` target, and XcodeGen. Install the Rust toolchain and generator with:
+Source builds require macOS with Xcode, its iOS SDK, Command Line Tools, Rust `1.98.1`, the `aarch64-apple-ios` target, and XcodeGen:
 
 ```sh
 rustup toolchain install 1.98.1
@@ -10,52 +10,88 @@ rustup target add aarch64-apple-ios --toolchain 1.98.1
 brew install xcodegen
 ```
 
-`make-ios.sh` uses `xcodebuild`, `xcrun`, `swiftc`, and codesign from Xcode. `wasm-opt` from Binaryen is optional; when present it optimizes game code during iOS builds.
+`make-ios.sh` uses `xcodebuild`, `xcrun`, `swiftc`, and `codesign` from Xcode. `build.rs` compiles `ios/Launcher.swift` into the Rust binary for iOS, so the launcher is not listed as an Xcode source file. `wasm-opt` from Binaryen is optional and only used when building with a user-supplied game archive.
 
-## Build from source
+For macOS, `make-app.sh` builds `build/ApexOS.app` (see the script for its Xcode/Swift requirements).
 
-Run commands from the repository root. Supply a game archive containing `b/<build>/game.wasm` to build an app with game code:
+## Build from source on macOS
+
+Run commands from the repository root.
 
 ```sh
-# Build an ad-hoc-signed IPA from the Rust/iOS sources
+# Source-only host app and ad-hoc-signed IPA (no proprietary game data)
+sh make-ios.sh --ipa
+
+# Optional: embed game code AOT-precompiled from your own legally obtained archive
 ./make-ios.sh /path/to/game.zip --ipa
 
-# Or build and install to a connected, provisioned device
+# Build and install to a connected, provisioned device
 TEAM=YOUR_TEAM_ID ./make-ios.sh /path/to/game.zip --install
-
-# Build without embedding game code
-./make-ios.sh --ipa
-
-# Build the macOS app; an optional game.wasm or game.zip embeds game code
-./make-app.sh
-./make-app.sh /path/to/game.zip
 ```
 
-The iOS build uses `ios/Launcher.swift` and the XcodeGen specification in `ios/project.yml`. `--ipa` creates `build/ApexOS.ipa`; installation via `--install` needs a configured Apple development team and a connected device. The macOS script creates `build/ApexOS.app`. The separate `PlayGTA5Native.app/` bundle is the committed app packaged by the GitHub Actions workflow.
+The archive must contain an entry matching `b/<build>/game.wasm`. During a local archive build, `make-ios.sh` runs:
 
-## Build the committed iOS app with GitHub Actions
+1. `--patch` to apply source-level multiplayer hooks to the WebAssembly module.
+2. `wasm-opt -O3` if available.
+3. `--precompile-ios` to produce an `aarch64-apple-ios` precompiled module (`.cwasm`).
+4. Embeds that precompiled code into the executable via `MUGUET_GAME_CODE`.
 
-Open **Actions → Package GTAV RP IPA → Run workflow** on the repository's `main` branch. The workflow packages the root `PlayGTA5Native.app/` bundle using `tools/package-native-ipa.sh`. Download the `Apex-OS-GTA-V-IPA` artifact within 7 days; it contains `GTA-V.ipa` and `GTA-V.ipa.sha256`.
+Never commit the archive, extracted `game.wasm`, generated `.cwasm`, or other game data. The source-only build intentionally has no embedded game code: its launcher opens and can import game data, but Play remains disabled and the status shows game code missing. Build with `<game.zip>` to produce an app with embedded game code.
 
-The workflow's ad-hoc signature is not a substitute for signing with a certificate/profile accepted by the target device. Before installation, re-sign or import the IPA through a trusted sideloading tool, and retain the app's required entitlements. Availability and behavior depend on the signing method and device.
+`--ipa` creates `build/ApexOS.ipa` and `build/ApexOS.ipa.sha256`. Installation via `--install` needs an Apple developer team and a connected device.
+
+The default bundle identifier is `com.apex.ios`, the display name is `APEX OS`, and the deployment target is iOS 15.0. `ios/project.yml` builds a minimal Xcode app bundle from `stub.c`, `LaunchScreen.storyboard`, and `Assets.xcassets`; its post-build script copies the cross-compiled Rust executable `target/ios/aarch64-apple-ios/release/apex-os` over the stub using `vtool`.
+
+Windows and Linux cannot build the iOS app.
+
+## GitHub Actions workflow
+
+Open **Actions → Build APEX OS IPA → Run workflow** on `main` (the workflow also runs on pushes to `main`).
+
+The workflow:
+
+- Checks out with `actions/checkout@v4` and `lfs: false`.
+- Installs Rust 1.98.1 with `aarch64-apple-ios` and XcodeGen on `macos-latest`.
+- Caches `~/.cargo/registry`, `~/.cargo/git`, and `target/ios`.
+- Runs `sh make-ios.sh --ipa` from source. No game archive is provided, so the CI artifact is a source-only host build with Play disabled and no embedded game code.
+- Verifies the IPA exists, contains `Payload/ApexOS.app` with `Info.plist` and the `apex-os` executable, uses bundle identifier `com.apex.ios` with display name `APEX OS` and English localization, passes `codesign --verify`, carries the two sideload memory entitlements in its signed entitlement blob, and contains no prohibited prebuilt app resources or game data.
+- Uploads `build/ApexOS.ipa` and `build/ApexOS.ipa.sha256` as the **APEX-OS-IPA** artifact for 7 days.
+
+If compilation, packaging, signing verification, entitlement verification, content checks, or artifact upload fails, the workflow fails.
+
+## Sideloading and signing limitations
+
+The IPA is ad-hoc signed by `codesign --force --sign - --entitlements ios/ApexOS-sideload.entitlements --generate-entitlement-der`. That is not a substitute for a certificate/provisioning profile accepted by a stock device. Before installation, re-sign the IPA with a signing method your device accepts, or use `TEAM=... ./make-ios.sh ... --install`.
+
+The sideload entitlements are:
+
+- `com.apple.developer.kernel.extended-virtual-addressing`
+- `com.apple.developer.kernel.increased-memory-limit`
+
+The workflow verifies that both are present in the signed app. Re-signing tools or provisioning profiles may strip or reject them; without them the app may not launch or may have insufficient memory. Availability and behavior depend on the signing method and device.
 
 ## Install game data
 
-The repository does not include game data. Use a game data package that you are authorized to use. For direct file copy, extract the archive on a computer and copy its `data/` and `b/` directories into `Documents/game/` using Files or Finder file sharing. On iOS, this is the app's Documents area; its visible folder label depends on the installed bundle.
+The repository does not include game data. Use a package that you are legally entitled to use.
+
+Expected layout:
 
 ```text
 Documents/
 └── game/
     ├── data/
+    │   └── manifest.json
     └── b/
         └── <build>/
-            ├── game.wasm
+            ├── game.wasm        # required only when game code is not embedded
             └── shaders/
                 └── index.json
 ```
 
-Alternatively, open GTAV RP and use **Import game data .zip**. The app expects the data and shader pack in that layout; the build code is required when the app was built without embedded game code. Ensure enough free storage for both the extracted files and, if importing on-device, the archive during extraction.
+On iOS, copy the extracted `data/` and `b/` folders into the app's Documents area (`On My iPhone → APEX OS`) via Files/Finder, or open the launcher and use **Import game data .zip** with a complete archive containing `data/` and `b/`. The launcher displays a missing-game-data state until required files are present. The "Quick setup" text in the launcher shows the same structure. Ensure enough free storage for extracted files and, for on-device import, the archive as well.
 
-## Root game.wasm note
+## Prohibited assets and history
 
-The root `game.wasm` is stored in Git LFS and resolves to a 63,201,802-byte object. It is not read implicitly by `Cargo.toml`, `build.rs`, either build script, or the IPA workflow. The scripts accept a WASM file as an explicit input, but no repository reference selects this root file by default. Keep or remove this tracked asset only as a deliberate repository-maintenance decision; `.gitignore` already excludes untracked `*.wasm` files.
+Do not commit or package third-party prebuilt application bundles, prebuilt game/web assets, game data, or torrent files. `.gitignore` excludes them and `.gitattributes` no longer defines Git LFS rules for them.
+
+Removed files remain in earlier Git history; see the history note in the [README](../README.md).

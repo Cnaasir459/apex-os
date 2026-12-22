@@ -10,16 +10,29 @@ Thumbs.db
 .vscode/
 .idea/
 
+# Game data, archives, and updates: never commit proprietary game assets
 *.zip
 *.ipa
 *.sha256
 *.enc
 *.wasm
-!/game.wasm
 *.cwasm
 *.rpf
+*.torrent
 /data/
 /b/
 /game/
 /gamedat/
 /mirror/
+
+# Prebuilt third-party application bundles (read-only local references only)
+/PlayGTA5Native.app/
+/PlayGTA5NativeEngine.app/
+
+# Signing and packaging temporaries
+*.mobileprovision
+*.p12
+*.pem
+*.cer
+AuthKey*.p8
+Payload/

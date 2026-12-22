@@ -853,6 +853,20 @@ pub fn max_msaa() -> u32 {
         .unwrap_or(1)
 }
 
+fn command_array_words(prefix: usize, count: usize, stride: usize) -> Option<usize> {
+    count.checked_mul(stride)?.checked_add(prefix)
+}
+
+fn uav_command_layout(n: u64, s0: usize, count: usize) -> Option<(usize, usize)> {
+    let need = command_array_words(3, count, 2)?;
+    if n < need as u64 {
+        return None;
+    }
+    let active = count.min(8usize.saturating_sub(s0));
+    let init_base = count.checked_add(3)?;
+    Some((active, init_base))
+}
+
 impl Gpu {
     fn new(mem: SharedMemory, ring: u64, _size: u64, dbg: u64, handoff: Option<SurfaceHandoff>) -> anyhow::Result<Gpu> {
         let (base, _) = mem_base_len(&mem);
@@ -1181,9 +1195,21 @@ impl Gpu {
             19 => if self.s.layout != u(0) { self.s.layout = u(0); self.pdirty = true; },
             20 => if self.s.topo != u(0) { self.s.topo = u(0); self.pdirty = true; },
             21 => {
+                if n < 2 {
+                    log_once("op21-short", "malformed opcode 21 command: truncated header");
+                    return;
+                }
                 let (s, c) = (u(0) as usize, u(1) as usize);
+                let c = c.min(16usize.saturating_sub(s));
+                let Some(need) = command_array_words(2, c, 3) else {
+                    log_once("op21-short", "malformed opcode 21 command: length overflow");
+                    return;
+                };
+                if n < need as u64 {
+                    log_once("op21-short", "malformed opcode 21 command: truncated entries");
+                    return;
+                }
                 for i in 0..c {
-                    if s + i >= 16 { break; }
                     let (nb, ns, no) = (u(2 + i as u64 * 3), u(3 + i as u64 * 3), u(4 + i as u64 * 3));
                     let v = &mut self.s.vb[s + i];
                     if v.stride != ns || (v.buf == 0) != (nb == 0) { self.pdirty = true; }
@@ -1227,11 +1253,35 @@ impl Gpu {
             }
             29 => if self.s.rs != u(0) { self.s.rs = u(0); self.pdirty = true; },
             30 => {
-                let c = u(0) as usize;
+                if n < 1 {
+                    log_once("op30-short", "malformed opcode 30 command: missing count");
+                    return;
+                }
+                let c = (u(0) as usize).min(16);
+                let Some(need) = command_array_words(1, c, 6) else {
+                    log_once("op30-short", "malformed opcode 30 command: length overflow");
+                    return;
+                };
+                if n < need as u64 {
+                    log_once("op30-short", "malformed opcode 30 command: truncated viewports");
+                    return;
+                }
                 self.s.viewports = (0..c).map(|i| std::array::from_fn(|k| self.f(p + 1 + i as u64 * 6 + k as u64))).collect();
             }
             31 => {
-                let c = u(0) as usize;
+                if n < 1 {
+                    log_once("op31-short", "malformed opcode 31 command: missing count");
+                    return;
+                }
+                let c = (u(0) as usize).min(16);
+                let Some(need) = command_array_words(1, c, 4) else {
+                    log_once("op31-short", "malformed opcode 31 command: length overflow");
+                    return;
+                };
+                if n < need as u64 {
+                    log_once("op31-short", "malformed opcode 31 command: truncated scissors");
+                    return;
+                }
                 self.s.scissors = (0..c).map(|i| std::array::from_fn(|k| self.u(p + 1 + i as u64 * 4 + k as u64))).collect();
             }
             32 => self.do_draw(p),
@@ -1240,12 +1290,20 @@ impl Gpu {
             35 => self.copy_resource(u(0), u(1)),
             36 => self.resolve(u(0), u(1), u(2), u(3)),
             38 => {
+                if n < 3 {
+                    log_once("op38-short", "malformed opcode 38 command: truncated header");
+                    return;
+                }
                 let (st, s0, c) = (u(0) as usize, u(1) as usize, u(2) as usize);
-                for i in 0..c {
-                    if s0 + i >= 8 || st >= 3 { break; }
+                let Some((active, init_base)) = uav_command_layout(n, s0, c) else {
+                    log_once("op38-short", "malformed opcode 38 command: truncated or oversized entries");
+                    return;
+                };
+                if st >= 3 { return; }
+                for i in 0..active {
                     let id = u(3 + i as u64);
                     self.s.uav[st][s0 + i] = id;
-                    let init = u(3 + c as u64 + i as u64);
+                    let init = u((init_base + i) as u64);
                     if init != 0xffff_ffff { self.set_uav_counter(id, init); }
                 }
             }
@@ -3381,4 +3439,32 @@ fn error_chain(e: &dyn std::error::Error) -> String {
         cur = c.source();
     }
     s
+}
+
+#[cfg(test)]
+mod command_layout_tests {
+    use super::*;
+
+    #[test]
+    fn array_word_counts_cover_prefixes_and_reject_overflow() {
+        assert_eq!(command_array_words(2, 2, 3), Some(8));
+        assert_eq!(command_array_words(1, 0, 6), Some(1));
+        assert_eq!(command_array_words(3, usize::MAX, 2), None);
+        assert_eq!(command_array_words(usize::MAX, 1, 1), None);
+    }
+
+    #[test]
+    fn uav_command_requires_full_id_and_init_arrays() {
+        // 3 header words + 2 ids + 2 init values.
+        assert_eq!(uav_command_layout(7, 0, 2), Some((2, 5)));
+        assert_eq!(uav_command_layout(6, 0, 2), None);
+        assert_eq!(uav_command_layout(3, 0, 0), Some((0, 3)));
+        assert_eq!(uav_command_layout(usize::MAX as u64, 0, usize::MAX), None);
+    }
+
+    #[test]
+    fn uav_command_clamps_out_of_range_slots_without_skipping_init_base() {
+        assert_eq!(uav_command_layout(9, 7, 3), Some((1, 6)));
+        assert_eq!(uav_command_layout(3, 8, 2), Some((0, 5)));
+    }
 }

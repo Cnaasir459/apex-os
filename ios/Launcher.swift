@@ -1,4 +1,4 @@
-// GTAV RP - Launcher.swift
+// APEX OS - Launcher.swift
 // Based on Muguet by Constantin Clerc (c22dev), licensed under GPL-3.0.
 
 import SwiftUI
@@ -567,7 +567,7 @@ final class Settings: ObservableObject {
         let applied = muguet_apply_low_ram_preset()
         muguet_reload_settings()
         if !applied {
-            throw NSError(domain: "GTAVRP", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not update the game's settings.xml. Check free storage and try again."])
+            throw NSError(domain: "ApexOS", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not update the game's settings.xml. Check free storage and try again."])
         }
     }
 
@@ -1088,7 +1088,7 @@ let HUD_BUTTON_DEFS: [HUDButtonDef] = [
     HUDButtonDef(id: 6, name: "COVER (Cover / Radio)", label: "COVER", anchorType: .topRight, baseOffset: CGPoint(x: 84, y: 30), baseRadius: 22),
     HUDButtonDef(id: 7, name: "CROUCH (Crouch / Look Back)", label: "CROUCH", anchorType: .topRight, baseOffset: CGPoint(x: 138, y: 30), baseRadius: 22),
     HUDButtonDef(id: 8, name: "CAM (Camera Angle)", label: "CAM", anchorType: .topRight, baseOffset: CGPoint(x: 192, y: 30), baseRadius: 22),
-    HUDButtonDef(id: 9, name: "MENU (GTAV RP Menu)", label: "MENU", anchorType: .topRight, baseOffset: CGPoint(x: 246, y: 30), baseRadius: 22),
+    HUDButtonDef(id: 9, name: "MENU (APEX OS Menu)", label: "MENU", anchorType: .topRight, baseOffset: CGPoint(x: 246, y: 30), baseRadius: 22),
     HUDButtonDef(id: 10, name: "PAUSE (Pause Menu)", label: "PAUSE", anchorType: .topLeft, baseOffset: CGPoint(x: 30, y: 30), baseRadius: 22),
     HUDButtonDef(id: 11, name: "PHONE (Mobile Phone)", label: "PHONE", anchorType: .topLeft, baseOffset: CGPoint(x: 84, y: 30), baseRadius: 22),
     HUDButtonDef(id: 12, name: "MENU KEYS (Arrow Keys)", label: "MENU\nKEYS", anchorType: .topLeft, baseOffset: CGPoint(x: 138, y: 30), baseRadius: 22),
@@ -1592,7 +1592,7 @@ struct LauncherView: View {
                         if isOverlay { overlayResumeCard }
                         statusRow
                         if !hasGameCode {
-                            ErrorBanner(message: "This build has no embedded game code. Build it with ./make-ios.sh <game.zip>, or install the GTAV RP IPA that includes the game code.")
+                            ErrorBanner(message: "This build has no embedded game code. Build it with ./make-ios.sh <game.zip> to embed game code from data you are authorized to use.")
                         }
                         if isOverlay {
                             EmptyView()
@@ -1660,7 +1660,7 @@ struct LauncherView: View {
                     }
                     .frame(width: 46, height: 46)
 
-                    Text("GTAV RP")
+                    Text("APEX OS")
                         .font(.system(size: 38, weight: .black, design: .rounded))
                         .tracking(1.8)
                         .foregroundStyle(.white)
@@ -1675,7 +1675,7 @@ struct LauncherView: View {
                         .background(ObsidianPalette.cyan.opacity(0.12), in: Capsule())
                         .overlay(Capsule().stroke(ObsidianPalette.cyan.opacity(0.3), lineWidth: 1))
                 }
-                Text(isOverlay ? "PAUSED  •  SESSION SETTINGS" : "OBSIDIAN GAME SYSTEM  •  RP EDITION")
+                Text(isOverlay ? "PAUSED  •  SESSION SETTINGS" : "OBSIDIAN GAME SYSTEM  •  SOURCE EDITION")
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .tracking(1.2)
                     .foregroundStyle(ObsidianPalette.cyan)
@@ -1816,7 +1816,7 @@ struct LauncherView: View {
                 Text("Quick setup with the Files app")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(ObsidianPalette.amber)
-                Text("1. Extract your game data .zip on a computer or in the Files app.\n2. Open Files › On My iPhone › GTAV RP.\n3. Create a lowercase game folder.\n4. Copy the data and b folders inside game.")
+                Text("1. Extract your game data .zip on a computer or in the Files app.\n2. Open Files › On My iPhone › APEX OS.\n3. Create a lowercase game folder.\n4. Copy the data and b folders inside game.")
                     .font(.caption)
                     .foregroundStyle(ObsidianPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1978,7 +1978,7 @@ struct LauncherView: View {
             Text("Based on Muguet by c22dev  •  GPL-3.0")
                 .font(.caption)
                 .foregroundStyle(ObsidianPalette.textSecondary)
-            Text("GTAV RP • Obsidian game console • GPL-3.0")
+            Text("APEX OS • Obsidian game console • GPL-3.0")
                 .font(.caption2)
                 .foregroundStyle(ObsidianPalette.textTertiary)
         }
@@ -3533,7 +3533,7 @@ public func muguetOpenMenu() {
             }
         }
 
-        let alert = UIAlertController(title: "GTAV RP Menu", message: nil, preferredStyle: .alert)
+        let alert = UIAlertController(title: "APEX OS Menu", message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Resume", style: .cancel))
 
         alert.addAction(UIAlertAction(title: "Edit HUD Layout", style: .default, handler: { _ in

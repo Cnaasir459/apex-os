@@ -91,6 +91,7 @@ if [ "$MODE" = "--ipa" ]; then
   rm -f "$IPA"
   (cd "$STAGE" && zip -qry "$IPA" Payload)
   rm -rf "$STAGE"
+  (cd build && shasum -a 256 ApexOS.ipa > ApexOS.ipa.sha256)
   echo "built: $IPA ($(du -h "$IPA" | cut -f1))"
 fi
 

@@ -15,7 +15,7 @@ targets:
       - path: Assets.xcassets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.macport.gtav
+        PRODUCT_BUNDLE_IDENTIFIER: com.apex.ios
         PRODUCT_NAME: ApexOS
         EXECUTABLE_NAME: apex-os
         CODE_SIGN_STYLE: Automatic

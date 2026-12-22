@@ -136,7 +136,7 @@ struct LauncherView: View {
             } else {
                 settingsView
             }
-            Text("GTAV RP • Based on Muguet by c22dev • GPL-3.0")
+            Text("APEX OS • Based on Muguet by c22dev • GPL-3.0")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(24)
@@ -254,7 +254,7 @@ func localIPs() -> [String] {
 @main
 struct ApexOSLauncher: App {
     var body: some Scene {
-        WindowGroup("GTAV RP") { LauncherView() }
+        WindowGroup("APEX OS") { LauncherView() }
             .windowResizability(.contentSize)
     }
 }

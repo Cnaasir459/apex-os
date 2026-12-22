@@ -147,7 +147,7 @@ fn main() -> Result<()> {
         Ok(s) => s,
         Err(e) => {
             eprintln!("[config] {e:#}");
-            alert("GTAV RP", &format!("{e:#}"));
+            alert("APEX OS", &format!("{e:#}"));
             std::process::exit(1);
         }
     };
