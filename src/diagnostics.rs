@@ -34,3 +34,31 @@ pub fn trim() {
         }
     }
 }
+
+/// Wire-safe JSON string escaping: preserves UTF-8 bytes >= 128 verbatim
+/// and escapes control characters (< 0x20) as `\uXXXX`.
+pub fn escape_json_utf8(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            c if (c as u32) < 0x20 => {
+                use std::fmt::Write;
+                let _ = write!(out, "\\u{:04x}", c as u32);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Truncates a string to at most `max_bytes` without splitting a UTF-8 code point.
+pub fn truncate_utf8_boundary(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes { return s; }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}

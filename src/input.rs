@@ -8,8 +8,20 @@ use std::sync::{LazyLock, Mutex};
 
 static BLOCK: AtomicU64 = AtomicU64::new(0);
 static MENU_TOUCH: AtomicBool = AtomicBool::new(false);
+static INPUT_BLOCK: AtomicBool = AtomicBool::new(false);
+static CHEAT_LOCK: Mutex<()> = Mutex::new(());
 static SIZE: Mutex<(i32, i32)> = Mutex::new((1280, 720));
 static HELD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+pub fn set_input_blocked(blocked: bool) {
+    if INPUT_BLOCK.swap(blocked, Ordering::AcqRel) != blocked && blocked {
+        release_all();
+    }
+}
+
+pub fn input_blocked() -> bool {
+    INPUT_BLOCK.load(Ordering::Acquire)
+}
 
 const MX: u64 = 0;
 const MY: u64 = 1;
@@ -154,6 +166,7 @@ fn start_menu_key(code: &str) {
 }
 
 pub fn key(winit_name: &str, pressed: bool, repeat: bool, text: Option<&str>, ctrl_or_cmd: bool) {
+    if input_blocked() { return; }
     let code = dom_code(winit_name);
     if pressed && !repeat { start_menu_key(code); }
 
@@ -186,6 +199,7 @@ pub fn key(winit_name: &str, pressed: bool, repeat: bool, text: Option<&str>, ct
 }
 
 pub fn button(dom_button: usize, pressed: bool) {
+    if input_blocked() { return; }
     let bit = 1 << [0, 2, 1, 3, 4].get(dom_button).copied().unwrap_or(0);
     if let Some(b) = word(BTN) {
         if pressed { b.fetch_or(bit, Ordering::SeqCst); } else { b.fetch_and(!bit, Ordering::SeqCst); }
@@ -193,6 +207,7 @@ pub fn button(dom_button: usize, pressed: bool) {
 }
 
 pub fn mouse_pos(x: i32, y: i32) {
+    if input_blocked() { return; }
     if cfg!(target_os = "ios") && !MENU_TOUCH.load(Ordering::Relaxed) {
         if let Some(mx) = word(MX) { mx.store(-9999, Ordering::SeqCst); }
         if let Some(my) = word(MY) { my.store(-9999, Ordering::SeqCst); }
@@ -217,6 +232,7 @@ static SENS: LazyLock<f64> = LazyLock::new(|| std::env::var("MUGUET_MOUSE_SENS")
 static FRAC: Mutex<(f64, f64)> = Mutex::new((0.0, 0.0));
 
 pub fn mouse_delta_f(dx: f64, dy: f64) {
+    if input_blocked() { return; }
     let (ix, iy) = {
         let mut f = FRAC.lock().unwrap();
         f.0 += dx * *SENS;
@@ -251,6 +267,7 @@ fn mouse_delta(dx_: i32, dy_: i32) {
     }
 }
 pub fn wheel(notches: i32) {
+    if input_blocked() { return; }
     if notches != 0 { if let Some(z) = word(DZ) { z.fetch_add(notches, Ordering::SeqCst); } }
 }
 
@@ -263,6 +280,7 @@ pub fn apply_cheat(code: &str) {
     if code.is_empty() { return; }
     eprintln!("[cheat] applying offline cheat: {code}");
     std::thread::spawn(move || {
+        let Ok(_guard) = CHEAT_LOCK.lock() else { return; };
         // Toggle the game cheat console: Backquote
         key("Backquote", true, false, Some("`"), false);
         std::thread::sleep(std::time::Duration::from_millis(60));

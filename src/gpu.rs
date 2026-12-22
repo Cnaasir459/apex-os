@@ -154,13 +154,27 @@ fn bc_soft_format(f: TextureFormat) -> TextureFormat {
     }
 }
 
-fn bc_decode(bc: TextureFormat, src: &[u8], bpr: u32, rows: u32, layers: u32, w: u32, h: u32) -> (Vec<u8>, u32) {
+const BC_DECODE_CAP: usize = 256 << 20;
+
+fn bc_decode(bc: TextureFormat, src: &[u8], bpr: u32, rows: u32, layers: u32, w: u32, h: u32) -> Option<(Vec<u8>, u32)> {
     use TextureFormat as T;
     let px = bc_soft_format(bc).block_copy_size(None).unwrap_or(4) as usize;
     let block = bc.block_copy_size(None).unwrap_or(16) as usize;
     let (bw, bh) = (w.div_ceil(4) as usize, h.div_ceil(4) as usize);
     let (w, h) = (w as usize, h as usize);
-    let mut out = vec![0u8; w * h * px * layers as usize];
+    let total = w
+        .checked_mul(h)
+        .and_then(|v| v.checked_mul(px))
+        .and_then(|v| v.checked_mul(layers as usize));
+    let Some(total) = total else {
+        eprintln!("[gpu] bc_decode overflow for {w}x{h}x{layers} ({bc:?})");
+        return None;
+    };
+    if total > BC_DECODE_CAP {
+        eprintln!("[gpu] bc_decode skipped: {} MB exceeds {} MB cap ({w}x{h}x{layers} {bc:?})", total >> 20, BC_DECODE_CAP >> 20);
+        return None;
+    }
+    let mut out = vec![0u8; total];
     let mut tmp = [0u8; 4 * 4 * 8];
     let mut half = [0u16; 4 * 4 * 3];
     for l in 0..layers as usize {
@@ -195,7 +209,7 @@ fn bc_decode(bc: TextureFormat, src: &[u8], bpr: u32, rows: u32, layers: u32, w:
             }
         }
     }
-    (out, (w * px) as u32)
+    Some((out, (w * px) as u32))
 }
 fn map_format(f: u32, bind: u32) -> Fmt {
     use TextureFormat as T;
@@ -1431,7 +1445,8 @@ impl Gpu {
             w = w.min(m.width.saturating_sub(x));
             h = h.min(m.height.saturating_sub(y));
             if w == 0 || h == 0 { return; }
-            (data, bpr) = bc_decode(bc, &data, bpr, rows.max(1), d.max(1), w, h);
+            let Some(decoded) = bc_decode(bc, &data, bpr, rows.max(1), d.max(1), w, h) else { return; };
+            (data, bpr) = decoded;
             rows = h;
         }
         if half != 0 {
