@@ -5,6 +5,19 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      game_wasm_repo:
+        description: Private owner/repository containing the WASM release asset (leave blank for source-only build)
+        required: false
+        type: string
+      game_wasm_tag:
+        description: Release tag in the private repository
+        required: false
+        type: string
+      game_wasm_asset:
+        description: Exact standalone WASM release asset filename
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -55,11 +68,43 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-apex-os-ios-
 
+      - name: Download private game module
+        if: ${{ inputs.game_wasm_repo != '' || inputs.game_wasm_tag != '' || inputs.game_wasm_asset != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GAME_WASM_READ_TOKEN }}
+          WASM_REPO: ${{ inputs.game_wasm_repo }}
+          WASM_TAG: ${{ inputs.game_wasm_tag }}
+          WASM_ASSET: ${{ inputs.game_wasm_asset }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$WASM_REPO" || -z "$WASM_TAG" || -z "$WASM_ASSET" ]]; then
+            echo "Provide the private repository, release tag, and exact WASM asset name together." >&2
+            exit 1
+          fi
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "Configure the GAME_WASM_READ_TOKEN repository secret with read access to the private release repository." >&2
+            exit 1
+          fi
+          mkdir -p target/private-game
+          gh release download "$WASM_TAG" --repo "$WASM_REPO" --pattern "$WASM_ASSET" --dir target/private-game
+          test -s "target/private-game/$WASM_ASSET" || { echo "Private WASM release asset missing or empty." >&2; exit 1; }
+          mv "target/private-game/$WASM_ASSET" target/private-game/game.wasm
+
       - name: Build and package APEX OS from source
         shell: bash
         run: |
           set -euo pipefail
-          sh make-ios.sh --ipa
+          if [ -s target/private-game/game.wasm ]; then
+            sh make-ios.sh "$PWD/target/private-game/game.wasm" --ipa
+          else
+            sh make-ios.sh --ipa
+          fi
+
+      - name: Remove private game input and precompile intermediates
+        if: always()
+        shell: bash
+        run: rm -rf target/private-game target/ios-game
 
       - name: Verify IPA, signature, entitlements and contents
         shell: bash

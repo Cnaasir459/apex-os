@@ -50,14 +50,14 @@ Windows and Linux cannot build the iOS app.
 
 ## GitHub Actions workflow
 
-Open **Actions → Build APEX OS IPA → Run workflow** on `main` (the workflow also runs on pushes to `main`).
+Open **Actions → Build APEX OS IPA → Run workflow** on `main` (the workflow also runs on pushes to `main`). For a game-code build, first upload the standalone `game.wasm` as a release asset in a private GitHub repository. Add a repository secret named `GAME_WASM_READ_TOKEN` with read-only access to that private repository's releases. In the dispatch form, provide the private `owner/repository`, release tag, and exact asset filename. Leave all three inputs blank for a source-only build.
 
 The workflow:
 
 - Checks out with `actions/checkout@v4` and `lfs: false`.
 - Installs Rust 1.98.1 with `aarch64-apple-ios` and XcodeGen on `macos-latest`.
 - Caches `~/.cargo/registry`, `~/.cargo/git`, and `target/ios`.
-- Runs `sh make-ios.sh --ipa` from source. No game archive is provided, so the CI artifact is a source-only host build with Play disabled and no embedded game code.
+- Runs `sh make-ios.sh --ipa` from source. With the private release inputs, it downloads the standalone WASM to the ephemeral runner, precompiles and embeds it, then removes the input and precompile intermediates. With blank inputs, it makes a source-only build. The WASM is never checked into this repository or uploaded as a workflow artifact.
 - Verifies the IPA exists, contains `Payload/ApexOS.app` with `Info.plist` and the `apex-os` executable, uses bundle identifier `com.apex.ios` with display name `APEX OS` and English localization, passes `codesign --verify`, carries the two sideload memory entitlements in its signed entitlement blob, and contains no prohibited prebuilt app resources or game data.
 - Uploads `build/ApexOS.ipa` and `build/ApexOS.ipa.sha256` as the **APEX-OS-IPA** artifact for 7 days.
 
