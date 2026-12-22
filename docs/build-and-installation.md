@@ -72,23 +72,71 @@ The workflow verifies that both are present in the signed app. Re-signing tools 
 
 ## Install game data
 
-The repository does not include game data. Use a package that you are legally entitled to use.
+The repository does not include game data. The extracted data is roughly 20–22 GB, while the source-only CI IPA is only the app itself (roughly 7 MB, with no embedded game code or game data). Use a package that you are legally entitled to use.
 
-Expected layout:
+### Supported auto-detected layouts
+
+Put the extracted folders in the app's Files area (`Files → On My iPhone → APEX OS`, which is `Documents/`). Any of these layouts is detected automatically on launch, when the app becomes active again, or after tapping **Rescan Files Folder**:
 
 ```text
 Documents/
-└── game/
+└── game/                       # recommended
     ├── data/
     │   └── manifest.json
     └── b/
         └── <build>/
-            ├── game.wasm        # required only when game code is not embedded
-            └── shaders/
-                └── index.json
+            ├── shaders/
+            │   └── index.json
+            └── game.wasm        # optional; not loaded alone on iOS
 ```
 
-On iOS, copy the extracted `data/` and `b/` folders into the app's Documents area (`On My iPhone → APEX OS`) via Files/Finder, or open the launcher and use **Import game data .zip** with a complete archive containing `data/` and `b/`. The launcher displays a missing-game-data state until required files are present. The "Quick setup" text in the launcher shows the same structure. Ensure enough free storage for extracted files and, for on-device import, the archive as well.
+Equivalent layouts:
+
+- `Documents/data/manifest.json` + `Documents/b/<build>/shaders/index.json`
+- `Documents/<Any Immediate Folder>/data/manifest.json` + `Documents/<Any Immediate Folder>/b/<build>/shaders/index.json`
+- `manifest.json` directly in `Documents/` or in an immediate child folder, with `b/<build>/shaders/index.json` beside it (instead of inside `data/`)
+
+The scanner inspects directory metadata only, runs asynchronously with progress and cancellation, skips `saves`, `Mods`/`mods`, `missing-game-data`, `logs`, `data`, `b`, dot-folders, and symlinks as candidates, and stores the chosen folder in `Documents/game-folder.json`. It never reads full assets into RAM, copies, hashes, moves, or deletes files.
+
+Validation requires both a valid `manifest.json` (all listed files present with matching sizes, subject to the documented optional web/dlc reconciliation and skipped directories) and a valid `b/<build>/shaders/index.json`. The launcher reports:
+
+- **DATA READY** — manifest, listed files, and shader pack verified; shows folder path, layout, verified file count, total size, free storage, and verified resources.
+- **DATA MISSING** — no extracted game folder found; shows exact Files paste steps and expected locations.
+- **DATA INCOMPLETE** — first missing/mismatched resource, expected location, reason, expected/actual size when known, and corrective action.
+
+The saved path is revalidated on restart; a valid sibling folder replaces a broken saved one. The **Import game data .zip** button remains available as an alternative for a complete archive containing `data/` and `b/`.
+
+### Exact Files instructions
+
+1. On a computer, extract your complete compatible game archive.
+2. Open `Files → On My iPhone → APEX OS`.
+3. Copy the extracted `data` and `b` folders into `On My iPhone → APEX OS → game` (recommended), or directly into `On My iPhone → APEX OS`.
+4. Return to the launcher or tap **Rescan Files Folder**. Both `data/manifest.json` and `b/<build>/shaders/index.json` are required.
+
+### Play requirements and build limits
+
+- Folder detection and validation do not embed game code. **Play requires an IPA built with embedded game code** via `./make-ios.sh /path/to/game.zip --ipa` (or `--install`), using code you are authorized to use. On a source-only build (including the CI artifact), the launcher still detects/validates external data but **Play stays disabled** and explains why.
+- A source-only build also does not load a standalone `game.wasm` pasted into Files: `make-ios.sh` builds with `--no-default-features` and this code path has no iOS runtime-code loader. Do not claim Play works from external game data alone.
+- ZIP import writes data files and `b/<build>/shaders/` into `Documents/game`, then triggers a rescan. It does not install or load a standalone `game.wasm` on iOS; Play still requires game code embedded in the app build.
+
+### Graphics, memory, and thermal expectations
+
+- Default graphics settings and presets (Ultra Low, Low, Balanced, High, Custom) are conservative for iPhone 11 Pro (`iPhone12,3`, A13) and similar devices. Low is 50% scale at 30 FPS with minimal effects; Balanced is 65% at 60 FPS; High is more demanding and may throttle on A13.
+- iOS controls usable RAM. Do not assume a fixed 3.7 GB usable RAM figure on a 4 GB device, and do not expect memory entitlements to increase RAM. Thermal throttling and memory pressure can lower sustained FPS on iPhone 11 Pro/A13 and newer devices.
+
+### Mods and RPF troubleshooting
+
+- This build has **no RPF or script mod replacement/mounting loader**; there is no pre-boot replacement mounting to validate. **Mods & Utilities** performs a read-only listing of `Documents/Mods` with type/size notes. Files are never mounted, patched, copied, moved, or deleted, and `.off` is not interpreted.
+- Incompatible replacement RPF files should be removed from the game data folder. As a troubleshooting hint, a `v_int_44.rpf` that is far larger than the expected ~5.5 MB (for example ~43.3 MB) is suspicious, but size alone is not proof of corruption. Restore unmodified game files if the game shows a Fatal disc error (code -3). This app does not claim to prevent that error.
+
+### iOS metadata
+
+`ios/Info.plist` declares English as the development region and only localization (`en`), enables `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace`, sets `CADisableMinimumFrameDurationOnPhone`, declares Extended Game Controller support, and keeps `NSLocalNetworkUsageDescription` because UDP multiplayer binds local sockets for LAN hosting and server connections.
+
+### Future work
+
+- Move lifecycle handling to `SceneDelegate` and add external-display support where appropriate.
+- Add detailed NativeMallocTrack-inspired memory diagnostics beyond the current device-state/log screens.
 
 ## Prohibited assets and history
 

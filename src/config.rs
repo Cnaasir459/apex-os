@@ -15,13 +15,14 @@ const DEFAULT_CONFIG: &str = r#"{
   "scale": 0.5,
   "mouse_sensitivity": 2.0,
   "fullscreen": true,
-  "fps_limit": 60,
+  "fps_limit": 30,
   "start_mode": 2,
   "mute": false,
   "multiplayer": false,
   "host": false,
   "server": "",
   "player_name": "",
+  "deep_optimization": true,
   "extra_args": []
 }
 "#;
@@ -38,14 +39,26 @@ pub(crate) fn support_dir() -> PathBuf {
 }
 
 pub fn game_dir() -> PathBuf {
-    let dir = support_dir().join("game");
-    let old = dir.join("gamedat");
-    if !dir.join("data").exists() && old.join("data/manifest.json").exists() { old } else { dir }
+    crate::game_folder::active_root(&support_dir())
+}
+
+/// Destination for a new ZIP import. Imports always use the standard
+/// `Documents/game` folder (or a legacy `game/gamedat`) instead of replacing
+/// an arbitrary folder that automatic detection found.
+pub fn import_dest() -> PathBuf {
+    let standard = support_dir().join("game");
+    let old = standard.join("gamedat");
+    if !standard.join("data").exists() && old.join("data/manifest.json").exists() {
+        old
+    } else {
+        standard
+    }
 }
 
 pub fn game_ready() -> bool {
     let dir = game_dir();
-    dir.join("data/manifest.json").exists() && build_dir(&dir).is_some_and(|b| !cfg!(feature = "jit") || crate::code_embedded() || b.join("game.wasm").exists())
+    let data = crate::game_folder::data_dir_for_root(&dir);
+    data.join("manifest.json").is_file() && build_dir(&dir).is_some_and(|b| !cfg!(feature = "jit") || crate::code_embedded() || b.join("game.wasm").exists())
 }
 
 pub fn bundled_resources() -> Option<PathBuf> {
@@ -55,10 +68,7 @@ pub fn bundled_resources() -> Option<PathBuf> {
 }
 
 fn build_dir(root: &Path) -> Option<PathBuf> {
-    let mut builds: Vec<_> = std::fs::read_dir(root.join("b")).ok()?.flatten().map(|e| e.path())
-        .filter(|p| p.join("shaders/index.json").is_file()).collect();
-    builds.sort();
-    builds.into_iter().next()
+    crate::game_folder::find_build(root)
 }
 
 pub fn validate_game_files() -> anyhow::Result<()> {
@@ -68,11 +78,12 @@ pub fn validate_game_files() -> anyhow::Result<()> {
 pub fn validate_game_files_with_progress(progress: impl FnMut(usize, usize)) -> anyhow::Result<()> {
     use anyhow::Context;
     let root = game_dir();
-    let data_manifest = root.join("data/manifest.json");
+    let data = crate::game_folder::data_dir_for_root(&root);
+    let data_manifest = data.join("manifest.json");
     anyhow::ensure!(data_manifest.is_file(), "Game data is missing. Import a complete compatible game.zip");
     // Validate old imports too, before streaming starts, and give HTTPFS the
     // reconciled manifest rather than the stale sizes in the original ZIP.
-    let manifest = crate::game_data::load_manifest_with_progress(&root.join("data"), progress)?;
+    let manifest = crate::game_data::load_manifest_with_progress(&data, progress)?;
     let build = build_dir(&root).context("Missing shader pack")?;
     let index = build.join("shaders/index.json");
     anyhow::ensure!(std::fs::metadata(&index)?.len() <= 64 << 20, "Shader index is too large");
@@ -150,8 +161,9 @@ pub fn setup() -> anyhow::Result<Startup> {
 
 fn locate() -> anyhow::Result<PathBuf> {
     let root = game_dir();
-    let build = build_dir(&root).filter(|_| game_ready()).ok_or_else(|| anyhow::anyhow!("no game data: import your game .zip from the launcher"))?;
-    std::env::set_var("MUGUET_DATA", root.join("data"));
+    let data = crate::game_folder::data_dir_for_root(&root);
+    let build = build_dir(&root).filter(|_| game_ready()).ok_or_else(|| anyhow::anyhow!("no game data: paste the extracted game folder into Files › On My iPhone › APEX OS and rescan, or import a complete game.zip from the launcher"))?;
+    std::env::set_var("MUGUET_DATA", data);
     std::env::set_var("MUGUET_SHADERS", build.join("shaders"));
     eprintln!("[config] game {}", root.display());
     Ok(build)
@@ -209,7 +221,7 @@ fn settings(cfg_path: &Path) -> Vec<String> {
     if let Some(v) = num("stick_offset_x") { set_default("MUGUET_STICK_OFFSET_X", v.to_string()); }
     if let Some(v) = num("stick_offset_y") { set_default("MUGUET_STICK_OFFSET_Y", v.to_string()); }
 
-    let deep_optimization = cfg.get("deep_optimization").and_then(|v| v.as_bool()).unwrap_or(false);
+    let deep_optimization = cfg.get("deep_optimization").and_then(|v| v.as_bool()).unwrap_or(true);
     set_default("MUGUET_DEEP_OPTIMIZATION", if deep_optimization { "1" } else { "0" });
 
     let promotion_sync = cfg.get("promotion_sync").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -258,7 +270,7 @@ fn settings(cfg_path: &Path) -> Vec<String> {
     let gfx = CustomGraphics {
         texture_quality: num("texture_quality").map(|q| q as i64),
         shadow_quality: num("shadow_quality").map(|q| q as i64).unwrap_or(1),
-        shadow_distance: num("shadow_distance").unwrap_or(1.0),
+        shadow_distance: num("shadow_distance").unwrap_or(0.5),
         reflection_quality: num("reflection_quality").map(|q| q as i64).unwrap_or(1),
         grass_quality: num("grass_quality").map(|q| q as i64).unwrap_or(0),
         water_quality: num("water_quality").map(|q| q as i64).unwrap_or(0),
@@ -266,7 +278,7 @@ fn settings(cfg_path: &Path) -> Vec<String> {
         postfx: num("postfx").map(|q| q as i64).unwrap_or(0),
         anisotropic_filtering: num("anisotropic_filtering").map(|q| q as i64).unwrap_or(0),
         fxaa: cfg.get("fxaa").and_then(|v| v.as_bool()).unwrap_or(true),
-        city_density: num("city_density").unwrap_or(0.5),
+        city_density: num("city_density").unwrap_or(0.0),
         ped_density: num("ped_density").unwrap_or(0.5),
         distance_scaling: num("distance_scaling").unwrap_or(0.0),
         deep_optimization,
@@ -435,7 +447,7 @@ pub extern "C" fn muguet_apply_low_ram_preset() -> bool {
         ok = false;
     }
     if ok {
-        eprintln!("[config] applied Low-RAM Potato Mode preset (target ~800MB - 1GB RAM)");
+        eprintln!("[config] applied low-memory graphics preset to settings.xml");
     }
     ok
 }

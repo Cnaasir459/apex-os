@@ -9,11 +9,13 @@ mod config;
 mod diagnostics;
 mod fs;
 mod game_data;
+mod game_folder;
 mod gpu;
 mod host;
 mod input;
 mod import;
 mod io;
+mod mods;
 mod mp;
 mod pad;
 mod performance;
@@ -111,8 +113,10 @@ fn main() -> Result<()> {
 
     if argv.get(1).map(String::as_str) == Some("--import") {
         let zip = argv.get(2).context("--import <game.zip>")?;
-        let dest = config::game_dir();
-        return import::import(std::path::Path::new(zip), &dest, !code_embedded(), |done, total| println!("progress {done} {total}"));
+        let dest = config::import_dest();
+        import::import(std::path::Path::new(zip), &dest, !code_embedded(), |done, total| println!("progress {done} {total}"))?;
+        game_folder::select_root(&config::support_dir(), &dest);
+        return Ok(());
     }
 
     #[cfg(feature = "jit")]

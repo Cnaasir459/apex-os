@@ -289,7 +289,7 @@ private func snapInt(_ value: Int, allowed: [Int], fallback: Int) -> Int {
 final class Settings: ObservableObject {
     @Published var mode = 2
     @Published var scale = 0.5
-    @Published var fps = 60
+    @Published var fps = 30
     @Published var textures = 0
     @Published var touch = 1.5
     @Published var aimSensitivity = 0.8
@@ -306,12 +306,12 @@ final class Settings: ObservableObject {
     @Published var roomMode = "create"
     @Published var pvp = false
     @Published var promotionSync = false
-    @Published var deepOptimization = false
+    @Published var deepOptimization = true
     @Published var maxPlayers = 32
 
     // Granular in-game graphics options.
     @Published var shadowQuality = 1
-    @Published var shadowDistance = 1.0
+    @Published var shadowDistance = 0.5
     @Published var reflectionQuality = 1
     @Published var grassQuality = 0
     @Published var waterQuality = 0
@@ -319,7 +319,7 @@ final class Settings: ObservableObject {
     @Published var postFx = 0
     @Published var anisotropicFiltering = 0
     @Published var fxaa = true
-    @Published var cityDensity = 0.5
+    @Published var cityDensity = 0.0
     @Published var pedDensity = 0.5
     @Published var distanceScaling = 0.0
 
@@ -523,6 +523,52 @@ final class Settings: ObservableObject {
         muguet_reload_settings()
     }
 
+    /// Conservative low profile for A13 / iPhone 11 Pro-class devices.
+    func applyLowPreset() throws {
+        fps = 30
+        scale = 0.5
+        textures = 0
+        shadowQuality = 1
+        shadowDistance = 0.5
+        reflectionQuality = 1
+        grassQuality = 0
+        waterQuality = 0
+        particleQuality = 0
+        postFx = 0
+        anisotropicFiltering = 0
+        fxaa = true
+        cityDensity = 0.0
+        pedDensity = 0.0
+        distanceScaling = -0.5
+        deepOptimization = true
+        promotionSync = false
+        try save()
+        muguet_reload_settings()
+    }
+
+    /// High profile is demanding and may thermal-throttle on A13 devices.
+    func applyHighPreset() throws {
+        fps = 60
+        scale = 0.75
+        textures = 1
+        shadowQuality = 3
+        shadowDistance = 1.0
+        reflectionQuality = 3
+        grassQuality = 2
+        waterQuality = 2
+        particleQuality = 2
+        postFx = 2
+        anisotropicFiltering = 8
+        fxaa = true
+        cityDensity = 0.5
+        pedDensity = 0.5
+        distanceScaling = 0.0
+        deepOptimization = false
+        promotionSync = false
+        try save()
+        muguet_reload_settings()
+    }
+
     func applyBalancedPreset() throws {
         fps = 60
         scale = 0.65
@@ -647,12 +693,210 @@ func muguet_apply_button_layout()
 func muguet_reset_game_settings() -> Bool
 @_silgen_name("muguet_apply_low_ram_preset")
 func muguet_apply_low_ram_preset() -> Bool
+@_silgen_name("muguet_scan_game_folder")
+func muguet_scan_game_folder(_ progress: @convention(c) (UInt64, UInt64, UnsafePointer<CChar>?) -> Void) -> Bool
+@_silgen_name("muguet_cancel_game_scan")
+func muguet_cancel_game_scan()
+@_silgen_name("muguet_game_scan_result")
+func muguet_game_scan_result() -> UnsafePointer<CChar>?
+@_silgen_name("muguet_check_mods")
+func muguet_check_mods() -> UnsafePointer<CChar>?
+
+// MARK: - Game data folder scan models
+
+struct FolderIssue: Codable, Equatable {
+    let kind: String
+    let path: String
+    let expectedLocation: String
+    let reason: String
+    let action: String
+    let expectedBytes: UInt64?
+    let actualBytes: UInt64?
+}
+
+struct FolderReport: Codable, Equatable {
+    let state: String
+    let path: String
+    let displayPath: String
+    let relativePath: String
+    let layout: String
+    let manifestOk: Bool
+    let shadersOk: Bool
+    let filesVerified: Int
+    let totalBytes: UInt64
+    let build: String?
+    let verifiedResources: [String]
+    let issue: FolderIssue?
+    let candidates: Int
+    let message: String
+
+    var isReady: Bool { state == "ready" }
+    var isIncomplete: Bool { state == "incomplete" }
+    var isMissing: Bool { state == "missing" }
+
+    var statusLabel: String {
+        switch state {
+        case "ready": return "DATA READY"
+        case "incomplete": return "DATA INCOMPLETE"
+        case "missing": return "DATA MISSING"
+        default: return "SCANNING"
+        }
+    }
+}
+
+private final class ScanProgressSink {
+    static let shared = ScanProgressSink()
+    var handler: ((UInt64, UInt64, String) -> Void)?
+}
+
+private func apexScanProgressCallback(_ done: UInt64, _ total: UInt64, _ label: UnsafePointer<CChar>?) {
+    let text = label.map { String(cString: $0) } ?? ""
+    ScanProgressSink.shared.handler?(done, total, text)
+}
+
+final class FolderScanner: ObservableObject {
+    static let shared = FolderScanner()
+    @Published var report: FolderReport?
+    @Published var scanning = false
+    @Published var progress: Double?
+    @Published var progressLabel = ""
+    @Published var lastScan: Date?
+    @Published var error: String?
+    private var cancelRequested = false
+    private var lastProgressPaint = 0.0
+
+    /// Scans On My iPhone › APEX OS asynchronously. Rust inspects directory and
+    /// manifest metadata only; progress and cancellation arrive through callbacks.
+    func scan() {
+        DispatchQueue.main.async {
+            guard !self.scanning else { return }
+            self.scanning = true
+            self.cancelRequested = false
+            self.error = nil
+            self.progress = 0
+            self.progressLabel = "Looking for game folders"
+            ScanProgressSink.shared.handler = { [weak self] done, total, label in
+                let fraction = total > 0 ? Double(done) / Double(total) : 0
+                DispatchQueue.main.async {
+                    guard let self, self.scanning else { return }
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard label != self.progressLabel || now - self.lastProgressPaint >= 0.08 || done >= total else { return }
+                    self.lastProgressPaint = now
+                    self.progressLabel = label
+                    self.progress = max(0, min(1, fraction))
+                }
+            }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let started = muguet_scan_game_folder(apexScanProgressCallback)
+                let jsonText = muguet_game_scan_result().map { String(cString: $0) }
+                DispatchQueue.main.async {
+                    ScanProgressSink.shared.handler = nil
+                    let wasCancelled = self.cancelRequested
+                    self.scanning = false
+                    self.progress = nil
+                    self.progressLabel = ""
+                    if wasCancelled { return }
+                    guard started else {
+                        self.error = "A folder scan is already running."
+                        return
+                    }
+                    guard let jsonText, let data = jsonText.data(using: .utf8) else {
+                        self.error = "The folder scan did not return a result."
+                        return
+                    }
+                    do {
+                        let parsed = try JSONDecoder().decode(FolderReport.self, from: data)
+                        if parsed.state == "cancelled" { return }
+                        self.report = parsed
+                        self.lastScan = Date()
+                        self.error = nil
+                        Importer.shared.ready = parsed.isReady && muguet_game_ready()
+                    } catch {
+                        self.error = "Could not read the folder scan result: \(error.localizedDescription)"
+                    }
+                }
+            }
+        }
+    }
+
+    func cancel() {
+        DispatchQueue.main.async {
+            guard self.scanning else { return }
+            self.cancelRequested = true
+            muguet_cancel_game_scan()
+            self.progressLabel = "Cancelling scan…"
+        }
+    }
+}
+
+// MARK: - Mods inspection models (read-only)
+
+struct ModItem: Codable, Identifiable, Equatable {
+    let name: String
+    let relativePath: String
+    let kind: String
+    let status: String
+    let sizeBytes: UInt64
+    let message: String
+    var id: String { relativePath }
+}
+
+struct ModsReport: Codable, Equatable {
+    let folder: String
+    let exists: Bool
+    let totalFiles: Int
+    let totalBytes: UInt64
+    let items: [ModItem]
+    let mountingAvailable: Bool
+    let summary: String
+}
+
+final class ModsScanner: ObservableObject {
+    static let shared = ModsScanner()
+    @Published var report: ModsReport?
+    @Published var busy = false
+    @Published var error: String?
+
+    /// Runs the Rust metadata-only inspection of Documents/Mods on a worker queue.
+    func scan() {
+        DispatchQueue.main.async {
+            guard !self.busy else { return }
+            self.busy = true
+            self.error = nil
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let jsonText = muguet_check_mods().map { String(cString: $0) }
+            var parsed: ModsReport?
+            var message: String?
+            if let jsonText, let data = jsonText.data(using: .utf8) {
+                do {
+                    parsed = try JSONDecoder().decode(ModsReport.self, from: data)
+                } catch {
+                    message = "Could not read the mod inspection result: \(error.localizedDescription)"
+                }
+            } else {
+                message = "Mod inspection did not return a result."
+            }
+            DispatchQueue.main.async {
+                self.busy = false
+                if let parsed {
+                    self.report = parsed
+                    self.error = nil
+                } else {
+                    self.error = message
+                }
+            }
+        }
+    }
+}
 
 // MARK: - Game data importer
 
 final class Importer: ObservableObject {
     static let shared = Importer()
-    @Published var ready = muguet_game_ready()
+    // Only a completed folder scan marks data accepted; game_ready() alone
+    // checks presence, not the full manifest and shader validation.
+    @Published var ready = false
     @Published var progress: Double?
     @Published var error: String?
     private var lastProgressTime = 0.0
@@ -700,13 +944,13 @@ final class Importer: ObservableObject {
             }
             DispatchQueue.main.async {
                 self.progress = nil
-                self.ready = muguet_game_ready()
                 if let message {
+                    self.ready = false
                     self.error = "Import failed: \(message)"
-                } else if !self.ready {
-                    self.error = "Import finished, but required game files are still missing. Use a complete .zip containing data/ and b/."
                 } else {
+                    self.ready = false
                     self.error = nil
+                    FolderScanner.shared.scan()
                 }
             }
         }
@@ -1564,6 +1808,8 @@ private struct QuickAccessCard: View {
 struct LauncherView: View {
     @StateObject private var s = Settings()
     @ObservedObject private var importer = Importer.shared
+    @ObservedObject private var scanner = FolderScanner.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var error: String?
     @State private var picking = false
     @State private var showingCheatSheet = false
@@ -1574,8 +1820,71 @@ struct LauncherView: View {
     let play: () -> Void
 
     private var hasGameCode: Bool { muguet_has_game_code() }
-    private var canPlay: Bool { importer.ready && hasGameCode }
+    private var dataReady: Bool { scanner.report?.isReady == true }
+    private var canPlay: Bool { dataReady && hasGameCode && importer.progress == nil && !scanner.scanning }
     private var onlineCheatsBlocked: Bool { s.multiplayer }
+
+    private var dataStatusText: String {
+        if scanner.scanning { return "SCANNING FILES FOLDER" }
+        guard let report = scanner.report else { return "DATA NOT CHECKED" }
+        switch report.state {
+        case "ready": return "DATA READY"
+        case "incomplete": return "DATA INCOMPLETE"
+        case "missing": return "DATA MISSING"
+        default: return "DATA NOT CHECKED"
+        }
+    }
+
+    private var dataStatusIcon: String {
+        if scanner.scanning { return "arrow.triangle.2.circlepath" }
+        guard let report = scanner.report else { return "questionmark.circle.fill" }
+        switch report.state {
+        case "ready": return "checkmark.circle.fill"
+        case "incomplete": return "exclamationmark.triangle.fill"
+        case "missing": return "xmark.circle.fill"
+        default: return "questionmark.circle.fill"
+        }
+    }
+
+    private var dataStatusTint: Color {
+        if scanner.scanning { return ObsidianPalette.cyan }
+        guard let report = scanner.report else { return ObsidianPalette.textSecondary }
+        switch report.state {
+        case "ready": return ObsidianPalette.green
+        case "incomplete": return ObsidianPalette.amber
+        case "missing": return ObsidianPalette.red
+        default: return ObsidianPalette.textSecondary
+        }
+    }
+
+    private var playDisabledReason: String? {
+        if scanner.scanning { return "Scanning On My iPhone › APEX OS for game data…" }
+        if let report = scanner.report {
+            if report.state == "missing" {
+                return "DATA MISSING. Copy the extracted data and b folders into On My iPhone › APEX OS › game (or another supported layout), then tap Rescan Files Folder."
+            }
+            if report.state == "incomplete" {
+                if let issue = report.issue {
+                    return "DATA INCOMPLETE: \(issue.reason) Expected at \(issue.expectedLocation). \(issue.action)"
+                }
+                return "DATA INCOMPLETE. \(report.message)"
+            }
+            if report.state != "ready" {
+                return "Game data has not passed validation yet. Tap Rescan Files Folder."
+            }
+        } else if let scanError = scanner.error {
+            return "Folder scan failed: \(scanError)"
+        } else {
+            return "Waiting for the Files folder scan. Tap Rescan Files Folder."
+        }
+        if !hasGameCode {
+            return "This build has no embedded game code. Build it with ./make-ios.sh <game.zip> using game code you are authorized to use."
+        }
+        if importer.progress != nil {
+            return "A ZIP import is in progress."
+        }
+        return nil
+    }
 
     private var versionText: String {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1"
@@ -1591,19 +1900,11 @@ struct LauncherView: View {
                         header
                         if isOverlay { overlayResumeCard }
                         statusRow
-                        if !hasGameCode {
-                            ErrorBanner(message: "This build has no embedded game code. Build it with ./make-ios.sh <game.zip> to embed game code from data you are authorized to use.")
-                        }
-                        if isOverlay {
-                            EmptyView()
-                        } else if !importer.ready || importer.progress != nil {
-                            importCard
-                        } else {
-                            modeAndPlayCard
-                        }
                         if let error {
                             ErrorBanner(message: error)
                         }
+                        modeAndPlayCard
+                        gameDataCard
                         quickAccessGrid
                         footer
                     }
@@ -1620,7 +1921,16 @@ struct LauncherView: View {
         .background(ObsidianPalette.background.ignoresSafeArea())
         .tint(ObsidianPalette.cyan)
         .preferredColorScheme(.dark)
-        .onAppear(perform: refreshStorage)
+        .onAppear {
+            refreshStorage()
+            if !scanner.scanning { scanner.scan() }
+        }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active && !scanner.scanning {
+                refreshStorage()
+                scanner.scan()
+            }
+        }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
             switch result {
             case .success(let url):
@@ -1728,9 +2038,24 @@ struct LauncherView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 StatusPill(
-                    icon: importer.ready ? (hasGameCode ? "checkmark.circle.fill" : "exclamationmark.triangle.fill") : "exclamationmark.triangle.fill",
-                    text: importer.ready ? (hasGameCode ? "Game files detected" : "Game code missing") : "Game files missing",
-                    tint: importer.ready ? (hasGameCode ? ObsidianPalette.green : ObsidianPalette.amber) : ObsidianPalette.amber
+                    icon: dataStatusIcon,
+                    text: dataStatusText,
+                    tint: dataStatusTint
+                )
+                StatusPill(
+                    icon: importer.ready ? "checkmark.circle.fill" : (scanner.scanning ? "hourglass" : "exclamationmark.triangle.fill"),
+                    text: importer.ready ? "DATA ACCEPTED BY LOADER" : (scanner.scanning ? "LOADER CHECK PENDING" : "LOADER DATA MISSING"),
+                    tint: importer.ready ? ObsidianPalette.green : ObsidianPalette.amber
+                )
+                StatusPill(
+                    icon: hasGameCode ? "cpu.fill" : "cpu",
+                    text: hasGameCode ? "GAME CODE EMBEDDED" : "GAME CODE MISSING",
+                    tint: hasGameCode ? ObsidianPalette.green : ObsidianPalette.amber
+                )
+                StatusPill(
+                    icon: s.multiplayer ? "wifi" : "wifi.slash",
+                    text: s.multiplayer ? "ONLINE" : "OFFLINE",
+                    tint: s.multiplayer ? ObsidianPalette.violet : ObsidianPalette.textSecondary
                 )
                 StatusPill(
                     icon: storageIcon,
@@ -1745,6 +2070,14 @@ struct LauncherView: View {
             }
             .padding(.vertical, 1)
         }
+    }
+
+    private func byteLabel(_ bytes: UInt64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useGB, .useMB, .useKB]
+        formatter.countStyle = .file
+        formatter.includesUnit = true
+        return formatter.string(fromByteCount: Int64(clamping: bytes))
     }
 
     private var ramLabel: String {
@@ -1779,27 +2112,161 @@ struct LauncherView: View {
         }
     }
 
-    private var importCard: some View {
+    private func infoRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .frame(width: 118, alignment: .leading)
+            Text(value)
+                .font(.caption.monospaced())
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func detailLine(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label.uppercased())
+                .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+            Text(value)
+                .font(.caption)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func validationSummary(_ report: FolderReport) -> String {
+        switch report.state {
+        case "ready":
+            return "Passed: manifest, every listed game file, and shader pack"
+        case "incomplete":
+            return report.manifestOk
+                ? "Manifest verified; shader pack or required check failed"
+                : "Manifest or game file verification failed"
+        case "missing":
+            return "No extracted game folder with a valid manifest and shader pack was found"
+        default:
+            return "Not validated"
+        }
+    }
+
+    private var gameDataCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             ConsoleCardHeader(
-                icon: "shippingbox.fill",
-                title: "Install Game Data",
-                subtitle: "Required before the first launch. Use a complete game data .zip containing data/ and b/.",
-                tint: ObsidianPalette.amber
+                icon: "externaldrive.fill",
+                title: "Game Data",
+                subtitle: "Automatically scans Files › On My iPhone › APEX OS for an extracted game folder. Validation inspects metadata only and never loads, copies, moves, or deletes game files.",
+                tint: ObsidianPalette.cyan
             )
-            if let p = importer.progress {
-                VStack(alignment: .leading, spacing: 6) {
-                    ProgressView(value: p)
-                        .tint(ObsidianPalette.cyan)
-                    Text("Importing… \(Int((p * 100).rounded())) %")
-                        .font(.callout.monospacedDigit().weight(.semibold))
-                        .foregroundStyle(.white)
+
+            if scanner.scanning {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let progress = scanner.progress {
+                        ProgressView(value: progress)
+                            .tint(ObsidianPalette.cyan)
+                    } else {
+                        ProgressView()
+                            .tint(ObsidianPalette.cyan)
+                    }
+                    HStack(spacing: 10) {
+                        Text(scanner.progressLabel.isEmpty ? "Scanning Files folder…" : scanner.progressLabel)
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(2)
+                        Spacer(minLength: 0)
+                        Button(action: { scanner.cancel() }) {
+                            Label("Cancel", systemImage: "xmark.circle")
+                                .font(.caption.weight(.bold))
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(ObsidianPalette.red)
+                    }
                 }
-            } else {
-                Button(action: { picking = true }) {
+                .padding(12)
+                .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
+            if let scanError = scanner.error {
+                ErrorBanner(message: scanError)
+            }
+
+            if let report = scanner.report {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 8) {
-                        Image(systemName: "square.and.arrow.down.fill")
-                        Text("Import game data .zip")
+                        StatusPill(icon: dataStatusIcon, text: report.statusLabel, tint: dataStatusTint)
+                        if let build = report.build {
+                            StatusPill(icon: "hammer.fill", text: "BUILD \(build)", tint: ObsidianPalette.cyan)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    infoRow("Status", report.statusLabel)
+                    if report.path.isEmpty {
+                        infoRow("Folder", "Not found in On My iPhone › APEX OS")
+                    } else {
+                        infoRow("Folder", report.displayPath)
+                        infoRow("Layout", report.layout == "root" ? "manifest.json at extracted folder root" : "data/ folder inside extracted game folder")
+                    }
+                    infoRow("Validation", validationSummary(report))
+                    infoRow("Files verified", "\(report.filesVerified)")
+                    infoRow("Total size", byteLabel(report.totalBytes))
+                    infoRow("Free storage", storageText)
+
+                    if !report.verifiedResources.isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("VERIFIED RESOURCES")
+                                .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                                .tracking(1.0)
+                                .foregroundStyle(ObsidianPalette.textSecondary)
+                            ForEach(report.verifiedResources, id: \.self) { item in
+                                Label(item, systemImage: "checkmark.seal.fill")
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(ObsidianPalette.green)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+
+                    if let issue = report.issue {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(report.isMissing ? "FILES FOLDER INSTRUCTIONS" : "FIRST ISSUE FOUND")
+                                .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                                .tracking(1.0)
+                                .foregroundStyle(report.isMissing ? ObsidianPalette.red : ObsidianPalette.amber)
+                            detailLine("Problem", issue.reason)
+                            detailLine("Resource", issue.path)
+                            detailLine("Expected location", issue.expectedLocation)
+                            if let expected = issue.expectedBytes {
+                                detailLine("Expected size", "\(expected) bytes")
+                            }
+                            if let actual = issue.actualBytes {
+                                detailLine("Found size", "\(actual) bytes")
+                            }
+                            detailLine("Corrective action", issue.action)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background((report.isMissing ? ObsidianPalette.red : ObsidianPalette.amber).opacity(0.10), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke((report.isMissing ? ObsidianPalette.red : ObsidianPalette.amber).opacity(0.35), lineWidth: 1))
+                    }
+
+                    Text(report.message)
+                        .font(.caption)
+                        .foregroundStyle(ObsidianPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+                .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+
+            VStack(spacing: 9) {
+                Button(action: { scanner.scan() }) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.clockwise")
+                        Text(scanner.scanning ? "Scanning Files Folder…" : "Rescan Files Folder")
                             .font(.headline.weight(.bold))
                     }
                     .frame(maxWidth: .infinity)
@@ -1808,15 +2275,46 @@ struct LauncherView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(ObsidianPalette.cyan)
                 .controlSize(.large)
+                .disabled(scanner.scanning)
+
+                Button(action: { picking = true }) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.and.arrow.down.fill")
+                        Text("Import game data .zip")
+                            .font(.subheadline.weight(.bold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                }
+                .buttonStyle(.bordered)
+                .tint(ObsidianPalette.cyan)
+                .controlSize(.large)
+                .disabled(scanner.scanning || importer.progress != nil)
+            }
+
+            if let p = importer.progress {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView(value: p)
+                        .tint(ObsidianPalette.cyan)
+                    Text("Importing… \(Int((p * 100).rounded())) %")
+                        .font(.callout.monospacedDigit().weight(.semibold))
+                        .foregroundStyle(.white)
+                }
             }
             if let e = importer.error {
                 ErrorBanner(message: e)
             }
+
             VStack(alignment: .leading, spacing: 6) {
-                Text("Quick setup with the Files app")
-                    .font(.caption.weight(.bold))
+                Text("EXACT FILES INSTRUCTIONS")
+                    .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                    .tracking(1.0)
                     .foregroundStyle(ObsidianPalette.amber)
-                Text("1. Extract your game data .zip on a computer or in the Files app.\n2. Open Files › On My iPhone › APEX OS.\n3. Create a lowercase game folder.\n4. Copy the data and b folders inside game.")
+                Text("1. On a computer, extract your complete compatible game archive.\n2. Open Files › On My iPhone › APEX OS.\n3. Copy the extracted data folder and b folder into On My iPhone › APEX OS › game (recommended), or directly into On My iPhone › APEX OS. Both data/manifest.json and b/<build>/shaders/index.json are required.\n4. Return to APEX OS. The folder is rescanned automatically when the app becomes active, or tap Rescan Files Folder.")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Supported layouts: APEX OS/game/data/manifest.json; APEX OS/data/manifest.json; APEX OS/<any immediate child folder>/data/manifest.json; or manifest.json at the extracted folder root. The b/<build>/shaders folder must sit beside data. ZIP files are not auto-detected; use Import game data .zip instead.")
                     .font(.caption)
                     .foregroundStyle(ObsidianPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1837,28 +2335,31 @@ struct LauncherView: View {
             HStack(spacing: 10) {
                 Image(systemName: "flag.checkered")
                     .foregroundStyle(ObsidianPalette.cyan)
-                Text("Start Game")
+                Text("Play / Game Mode")
                     .font(.headline.weight(.bold))
                     .foregroundStyle(.white)
                 Spacer()
-                Text(s.multiplayer ? "Multiplayer" : "Single Player")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(s.multiplayer ? ObsidianPalette.violet : ObsidianPalette.textSecondary)
+                StatusPill(
+                    icon: s.multiplayer ? "wifi" : "wifi.slash",
+                    text: s.multiplayer ? "ONLINE" : "OFFLINE",
+                    tint: s.multiplayer ? ObsidianPalette.violet : ObsidianPalette.textSecondary
+                )
             }
 
             Picker("Game Mode", selection: $s.mode) {
                 Text("Story Mode").tag(1)
-                Text("Sandbox (Free Roam)").tag(2)
+                Text("Free Roam").tag(2)
             }
             .pickerStyle(.segmented)
             .disabled(s.multiplayer)
 
             if s.multiplayer {
-                Text("Multiplayer sets the room's game mode. Configure it from the Multiplayer card below.")
+                Text("Multiplayer (ONLINE) sets the room's game mode and requires a real server connection. Configure it in Multiplayer below. Story and Free Roam single-player are unavailable while Multiplayer is enabled.")
                     .font(.caption)
                     .foregroundStyle(ObsidianPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text(s.mode == 1 ? "Story Mode: progress through missions and save via the in-game phone." : "Sandbox (Free Roam): explore freely with the full map and cheats available offline.")
+                Text(s.mode == 1 ? "Story Mode: progress through missions and save via the in-game phone. Currently OFFLINE single-player." : "Free Roam (Sandbox): explore freely with the full map and offline cheats. Currently OFFLINE single-player.")
                     .font(.caption)
                     .foregroundStyle(ObsidianPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1866,10 +2367,20 @@ struct LauncherView: View {
 
             playButton
 
-            if !hasGameCode {
-                Text("Play unlocks after building an app that includes game code.")
-                    .font(.caption)
-                    .foregroundStyle(ObsidianPalette.textSecondary)
+            if let reason = playDisabledReason {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("PLAY IS DISABLED")
+                        .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(ObsidianPalette.amber)
+                    Text(reason)
+                        .font(.caption)
+                        .foregroundStyle(ObsidianPalette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ObsidianPalette.amber.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
         .obsidianCard(padding: 18)
@@ -1900,7 +2411,7 @@ struct LauncherView: View {
 
     private var quickAccessGrid: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("QUICK ACCESS")
+            Text("LAUNCHER SECTIONS")
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
                 .tracking(1.2)
                 .foregroundStyle(ObsidianPalette.textSecondary)
@@ -1910,8 +2421,8 @@ struct LauncherView: View {
                 NavigationLink(destination: GraphicsPerformanceView(settings: s)) {
                     QuickAccessCard(
                         icon: "speedometer",
-                        title: "Graphics & Performance",
-                        subtitle: "\(s.fps) FPS • \(Int((s.scale * 100).rounded()))% scale • presets & effects",
+                        title: "Graphics & FPS",
+                        subtitle: "\(s.fps) FPS • \(Int((s.scale * 100).rounded()))% scale • Ultra Low, Low, Balanced, High, Custom",
                         tint: ObsidianPalette.cyan
                     )
                 }
@@ -1920,8 +2431,8 @@ struct LauncherView: View {
                 NavigationLink(destination: ControlsView(settings: s)) {
                     QuickAccessCard(
                         icon: "gamecontroller.fill",
-                        title: "Controls & HUD Editor",
-                        subtitle: "Touch, aiming, on-screen buttons and HUD layout",
+                        title: "Controls Layout",
+                        subtitle: "Touch, aiming, on-screen buttons and HUD layout editor",
                         tint: ObsidianPalette.amber
                     )
                 }
@@ -1930,33 +2441,42 @@ struct LauncherView: View {
                 NavigationLink(destination: SaveDataView()) {
                     QuickAccessCard(
                         icon: "externaldrive.fill",
-                        title: "Save Data",
-                        subtitle: "Import SGTA* saves or .zip backups into your profile",
+                        title: "Saves & Backup",
+                        subtitle: "Import SGTA* saves or .zip backup archives into your profile",
                         tint: ObsidianPalette.green,
                         badge: "MANAGER"
                     )
                 }
                 .buttonStyle(.plain)
 
-                Button(action: { showingCheatSheet = true }) {
+                NavigationLink(destination: ModsUtilitiesView(settings: s, openCheats: { showingCheatSheet = true })) {
                     QuickAccessCard(
-                        icon: "wand.and.stars",
-                        title: "Cheat Menu",
-                        subtitle: onlineCheatsBlocked ? "Turn off Multiplayer to use offline cheats" : "\(CHEAT_LIST.count) offline codes • search, filter, custom input",
-                        tint: ObsidianPalette.violet,
-                        badge: onlineCheatsBlocked ? "ONLINE" : "OFFLINE"
+                        icon: "puzzlepiece.extension.fill",
+                        title: "Mods & Utilities",
+                        subtitle: "Read-only Mods folder inspection • offline cheat menu",
+                        tint: ObsidianPalette.amber,
+                        badge: "INSPECT ONLY"
                     )
-                    .opacity(onlineCheatsBlocked ? 0.55 : 1.0)
                 }
                 .buttonStyle(.plain)
-                .disabled(onlineCheatsBlocked)
 
                 NavigationLink(destination: MultiplayerSettingsView(settings: s)) {
                     QuickAccessCard(
                         icon: "person.2.fill",
-                        title: "Multiplayer",
-                        subtitle: s.multiplayer ? "\(roomModeLabel) • up to \(s.maxPlayers) players" : "Host or join friends online, on LAN or in public",
-                        tint: ObsidianPalette.violet
+                        title: "Multiplayer (Online)",
+                        subtitle: s.multiplayer ? "\(roomModeLabel) • up to \(s.maxPlayers) players" : "OFFLINE • configure host, LAN or public lobby",
+                        tint: ObsidianPalette.violet,
+                        badge: s.multiplayer ? "ONLINE" : "OFFLINE"
+                    )
+                }
+                .buttonStyle(.plain)
+
+                NavigationLink(destination: DiagnosticsLogsView()) {
+                    QuickAccessCard(
+                        icon: "doc.text.magnifyingglass",
+                        title: "Diagnostics & Logs",
+                        subtitle: "Device limits, data state, log sharing and safe graphics recovery",
+                        tint: ObsidianPalette.red
                     )
                 }
                 .buttonStyle(.plain)
@@ -1987,12 +2507,20 @@ struct LauncherView: View {
 
     private func start() {
         error = nil
+        guard !scanner.scanning else {
+            error = "Wait for the Files folder scan to finish before pressing Play."
+            return
+        }
+        guard dataReady else {
+            error = playDisabledReason ?? "Game data is not ready. Open Game Data and follow the Files instructions, then tap Rescan Files Folder."
+            return
+        }
         guard hasGameCode else {
-            error = "This build has no game code. Build it with ./make-ios.sh <game.zip> first."
+            error = "This build has no game code. Build it with ./make-ios.sh <game.zip> using game code you are authorized to use."
             return
         }
         guard importer.ready else {
-            error = "Import complete game data before pressing Play."
+            error = "Game data has not been accepted by the loader yet. Rescan the Files folder or import the complete game.zip again."
             return
         }
         if s.multiplayer {
@@ -2112,9 +2640,10 @@ private struct PersistedToastHost: ViewModifier {
 // MARK: - Graphics & Performance
 
 private enum GraphicsPresetKind {
-    case lowRam
+    case ultraLow
+    case low
     case balanced
-    case performance
+    case high
 }
 
 private struct GraphicsPresetCard: View {
@@ -2183,8 +2712,8 @@ struct GraphicsPerformanceView: View {
                 VStack(spacing: 16) {
                     ScreenIntro(
                         icon: "speedometer",
-                        title: "Graphics & Performance",
-                        subtitle: "Choose a tuned preset or fine-tune resolution, shadows, effects, and population density. Current target: \(settings.fps) FPS at \(Int((settings.scale * 100).rounded()))% resolution.",
+                        title: "Graphics & FPS",
+                        subtitle: "Choose Ultra Low, Low, Balanced, High, or tune Custom manually. Current target: \(settings.fps) FPS at \(Int((settings.scale * 100).rounded()))% resolution.",
                         tint: ObsidianPalette.cyan
                     )
 
@@ -2210,7 +2739,7 @@ struct GraphicsPerformanceView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .navigationTitle("Graphics & Performance")
+        .navigationTitle("Graphics & FPS")
         .navigationBarTitleDisplayMode(.inline)
         .modifier(PersistedToastHost(message: toastMessage))
         .preferredColorScheme(.dark)
@@ -2218,31 +2747,70 @@ struct GraphicsPerformanceView: View {
 
     private var presetsCard: some View {
         VStack(alignment: .leading, spacing: 13) {
-            ConsoleCardHeader(icon: "slider.horizontal.3", title: "Quick Presets", subtitle: "One tap configures the full graphics profile for your device and reloads the settings.", tint: ObsidianPalette.cyan)
+            ConsoleCardHeader(icon: "slider.horizontal.3", title: "Graphics Presets", subtitle: "One tap configures the full graphics profile and reloads it immediately. Defaults are conservative for iPhone 11 Pro / A13; iOS decides usable RAM and thermal throttling can still lower FPS.", tint: ObsidianPalette.cyan)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], spacing: 12) {
                 GraphicsPresetCard(
+                    icon: "tortoise.fill",
+                    title: "Ultra Low",
+                    subtitle: "35% scale • 30 FPS • lowest effects, density and texture quality for memory-constrained or hot devices.",
+                    tint: ObsidianPalette.red
+                ) { applyPreset(.ultraLow) }
+
+                GraphicsPresetCard(
                     icon: "leaf.fill",
-                    title: "Low-RAM Sharp (30 FPS)",
-                    subtitle: "35% scale • 30 FPS • lowest effects & density for memory-constrained devices.",
+                    title: "Low",
+                    subtitle: "50% scale • 30 FPS • normal textures, low effects, no traffic or peds. Conservative for A13.",
                     tint: ObsidianPalette.amber
-                ) { applyPreset(.lowRam) }
+                ) { applyPreset(.low) }
 
                 GraphicsPresetCard(
                     icon: "dial.medium.fill",
                     title: "Balanced",
-                    subtitle: "65% scale • 60 FPS • medium effects and moderate traffic for smooth play.",
+                    subtitle: "65% scale • 60 FPS • normal textures, medium effects and moderate traffic. Recommended starting point.",
                     tint: ObsidianPalette.green
                 ) { applyPreset(.balanced) }
 
                 GraphicsPresetCard(
                     icon: "bolt.fill",
-                    title: "Performance (60/120 FPS)",
-                    subtitle: "50% scale • 120 FPS target • reduced density and effects for high frame rates.",
-                    tint: ObsidianPalette.cyan
-                ) { applyPreset(.performance) }
+                    title: "High",
+                    subtitle: "75% scale • 60 FPS • high textures, shadows and effects. Demanding; may throttle on A13.",
+                    tint: ObsidianPalette.violet
+                ) { applyPreset(.high) }
+
+                customPresetCard
             }
         }
         .obsidianCard()
+    }
+
+    private var customPresetCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(ObsidianPalette.cyan.opacity(0.16))
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(ObsidianPalette.cyan)
+                }
+                .frame(width: 30, height: 30)
+                Text("Custom")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 0)
+            }
+            Text("Fine-tune every option manually with the Display, Effects, Population and Recovery sections below. Changes are saved when you start or resume.")
+                .font(.caption)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("MANUAL CONTROLS BELOW")
+                .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                .foregroundStyle(ObsidianPalette.cyan)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, minHeight: 122, alignment: .topLeading)
+        .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(ObsidianPalette.cyan.opacity(0.28), lineWidth: 1))
     }
 
     private var displaySection: some View {
@@ -2406,15 +2974,18 @@ struct GraphicsPerformanceView: View {
         errorMessage = nil
         do {
             switch kind {
-            case .lowRam:
+            case .ultraLow:
                 try settings.applyLowRamMode()
-                showToast("Applied Low-RAM Sharp (30 FPS)")
+                showToast("Applied Ultra Low preset")
+            case .low:
+                try settings.applyLowPreset()
+                showToast("Applied Low preset")
             case .balanced:
                 try settings.applyBalancedPreset()
                 showToast("Applied Balanced preset")
-            case .performance:
-                try settings.apply120FpsBoost()
-                showToast("Applied Performance (60/120 FPS)")
+            case .high:
+                try settings.applyHighPreset()
+                showToast("Applied High preset")
             }
         } catch {
             errorMessage = "Could not save the graphics preset: \(error.localizedDescription)"
@@ -3448,6 +4019,377 @@ struct MultiplayerSettingsView: View {
     }
 }
 
+// MARK: - Mods & Utilities
+
+struct ModsUtilitiesView: View {
+    @ObservedObject var settings: Settings
+    @ObservedObject private var mods = ModsScanner.shared
+    let openCheats: () -> Void
+
+    var body: some View {
+        ZStack {
+            ConsoleBackground()
+            ScrollView {
+                VStack(spacing: 16) {
+                    ScreenIntro(
+                        icon: "puzzlepiece.extension.fill",
+                        title: "Mods & Utilities",
+                        subtitle: "Inspect Documents/Mods without loading or changing anything, and open offline cheat tools.",
+                        tint: ObsidianPalette.violet
+                    )
+                    if let error = mods.error {
+                        ErrorBanner(message: error)
+                    }
+                    modsCard
+                    cheatCard
+                    Text("This build contains no RPF or script mod loader. No file in Documents/Mods is mounted, patched, copied, moved, or deleted.")
+                        .font(.caption)
+                        .foregroundStyle(ObsidianPalette.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 900)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Mods & Utilities")
+        .navigationBarTitleDisplayMode(.inline)
+        .preferredColorScheme(.dark)
+        .onAppear {
+            if mods.report == nil && !mods.busy { mods.scan() }
+        }
+    }
+
+    private func byteLabel(_ bytes: UInt64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useGB, .useMB, .useKB]
+        formatter.countStyle = .file
+        formatter.includesUnit = true
+        return formatter.string(fromByteCount: Int64(clamping: bytes))
+    }
+
+    private var modsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ConsoleCardHeader(
+                icon: "folder.badge.gearshape",
+                title: "Mods Folder Inspection (Read-only)",
+                subtitle: "Lists files under Documents/Mods. Nothing is executed, mounted into the game, patched, copied, moved, or modified.",
+                tint: ObsidianPalette.amber
+            )
+            if mods.busy {
+                ProgressView("Inspecting Mods folder…")
+                    .tint(ObsidianPalette.amber)
+            }
+            if let report = mods.report {
+                HStack(spacing: 8) {
+                    StatusPill(
+                        icon: report.exists ? "folder.fill" : "folder",
+                        text: report.exists ? "\(report.totalFiles) FILES" : "NO MODS FOLDER",
+                        tint: report.exists ? ObsidianPalette.amber : ObsidianPalette.textSecondary
+                    )
+                    StatusPill(icon: "nosign", text: "MOUNTING UNAVAILABLE", tint: ObsidianPalette.red)
+                    Spacer(minLength: 0)
+                }
+                Text(report.folder)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.white)
+                Text("Total size: \(byteLabel(report.totalBytes)) • Mounting available: \(report.mountingAvailable ? "Yes" : "No")")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+                Text(report.summary)
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if !report.items.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(report.items) { item in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(item.name)
+                                        .font(.caption.monospaced().weight(.bold))
+                                        .foregroundStyle(.white)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(byteLabel(item.sizeBytes))
+                                        .font(.caption2.monospacedDigit())
+                                        .foregroundStyle(ObsidianPalette.textSecondary)
+                                }
+                                Text("\(item.kind) • \(item.status) • \(item.relativePath)")
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(ObsidianPalette.amber)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(item.message)
+                                    .font(.caption2)
+                                    .foregroundStyle(ObsidianPalette.textSecondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(9)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        }
+                    }
+                }
+
+                Text("Size alone is not proof of a bad mod. For example, a v_int_44.rpf much larger than the ~5.5 MB original is suspicious, but this build cannot validate RPF contents and does not claim to prevent a Fatal disc error (code -3).")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if !mods.busy {
+                Text("Tap Inspect Mods Folder to list Documents/Mods.")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+            }
+            Button(action: { mods.scan() }) {
+                Label(mods.busy ? "Inspecting…" : "Inspect Mods Folder", systemImage: "arrow.clockwise")
+                    .font(.headline.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ObsidianPalette.amber)
+            .controlSize(.large)
+            .disabled(mods.busy)
+        }
+        .obsidianCard()
+    }
+
+    private var cheatCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ConsoleCardHeader(
+                icon: "wand.and.stars",
+                title: "Cheat Menu (Offline)",
+                subtitle: "Offline cheat codes are sent to the in-game console. They are unavailable while Multiplayer is enabled.",
+                tint: ObsidianPalette.violet
+            )
+            Button(action: openCheats) {
+                Label(settings.multiplayer ? "Turn off Multiplayer to use cheats" : "Open Cheat Menu", systemImage: "wand.and.stars")
+                    .font(.headline.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ObsidianPalette.violet)
+            .controlSize(.large)
+            .disabled(settings.multiplayer)
+            Text("\(CHEAT_LIST.count) offline codes with search, category filters and custom input.")
+                .font(.caption)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+        }
+        .obsidianCard()
+    }
+}
+
+// MARK: - Diagnostics & Logs
+
+func existingDiagnosticLogURLs() -> [URL] {
+    let folder = documentsURL
+    return ["apex-os-previous.log", "apex-os-runtime.log", "apex-os-crash.log"]
+        .map { folder.appendingPathComponent($0) }
+        .filter { FileManager.default.fileExists(atPath: $0.path) }
+}
+
+struct DiagnosticsLogsView: View {
+    @ObservedObject private var scanner = FolderScanner.shared
+    @State private var logNames: [String] = []
+    @State private var toastMessage: String?
+    @State private var toastToken = UUID()
+    @State private var errorMessage: String?
+
+    var body: some View {
+        ZStack {
+            ConsoleBackground()
+            ScrollView {
+                VStack(spacing: 16) {
+                    ScreenIntro(
+                        icon: "doc.text.magnifyingglass",
+                        title: "Diagnostics & Logs",
+                        subtitle: "Check data state, device limits, local log files, and graphics recovery.",
+                        tint: ObsidianPalette.red
+                    )
+                    if let errorMessage {
+                        ErrorBanner(message: errorMessage)
+                    }
+                    deviceCard
+                    logsCard
+                    recoveryCard
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 900)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .navigationTitle("Diagnostics & Logs")
+        .navigationBarTitleDisplayMode(.inline)
+        .modifier(PersistedToastHost(message: toastMessage))
+        .preferredColorScheme(.dark)
+        .onAppear(perform: refreshLogs)
+    }
+
+    private func byteLabel(_ bytes: UInt64) -> String {
+        let formatter = ByteCountFormatter()
+        formatter.allowedUnits = [.useGB, .useMB]
+        formatter.countStyle = .file
+        formatter.includesUnit = true
+        return formatter.string(fromByteCount: Int64(clamping: bytes))
+    }
+
+    private var versionLine: String {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.1"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        return "v\(version) (\(build))"
+    }
+
+    private var freeStorageLine: String {
+        guard let values = try? documentsURL.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
+              let bytes = values.volumeAvailableCapacityForImportantUsage else {
+            return "Unavailable"
+        }
+        return byteLabel(UInt64(max(0, bytes)))
+    }
+
+    private var dataFolderLine: String {
+        if let display = scanner.report?.displayPath, !display.isEmpty {
+            return display
+        }
+        return scanner.scanning ? "Scanning…" : "Not detected"
+    }
+
+    private var deviceCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ConsoleCardHeader(
+                icon: "iphone",
+                title: "Device & App State",
+                subtitle: "Observed facts reported by iOS. No fixed usable RAM amount is assumed or promised.",
+                tint: ObsidianPalette.cyan
+            )
+            HStack(spacing: 8) {
+                StatusPill(
+                    icon: scanner.report?.isReady == true ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
+                    text: scanner.report?.isReady == true ? "DATA READY" : (scanner.report?.statusLabel ?? "DATA NOT CHECKED"),
+                    tint: scanner.report?.isReady == true ? ObsidianPalette.green : ObsidianPalette.amber
+                )
+                StatusPill(
+                    icon: muguet_has_game_code() ? "cpu.fill" : "cpu",
+                    text: muguet_has_game_code() ? "GAME CODE EMBEDDED" : "GAME CODE MISSING",
+                    tint: muguet_has_game_code() ? ObsidianPalette.green : ObsidianPalette.amber
+                )
+                Spacer(minLength: 0)
+            }
+            deviceRow("App version", versionLine)
+            deviceRow("Data folder", dataFolderLine)
+            deviceRow("Free storage", freeStorageLine)
+            deviceRow("Physical memory", byteLabel(ProcessInfo.processInfo.physicalMemory))
+            Text("iOS decides how much RAM is usable by the app. A 4 GB device such as iPhone 11 Pro (iPhone12,3, A13) does not have a guaranteed 3.7 GB of usable RAM, and memory entitlements do not increase RAM. Sustained FPS also depends on thermal state and memory pressure; choose a lower Graphics & FPS preset if the device throttles.")
+                .font(.caption)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .obsidianCard()
+    }
+
+    private func deviceRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(label)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .frame(width: 118, alignment: .leading)
+            Text(value)
+                .font(.caption.monospaced())
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var logsCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ConsoleCardHeader(
+                icon: "doc.text.fill",
+                title: "Logs & Sharing",
+                subtitle: "Share local startup, runtime, and crash logs. Logs contain connection addresses and runtime errors, not game files.",
+                tint: ObsidianPalette.amber
+            )
+            if logNames.isEmpty {
+                Text("No local diagnostic log files exist yet.")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+            } else {
+                ForEach(logNames, id: \.self) { name in
+                    Label(name, systemImage: "doc.text")
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.white)
+                }
+            }
+            Button(action: shareDiagnostics) {
+                Label("Share Logs", systemImage: "square.and.arrow.up")
+                    .font(.headline.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ObsidianPalette.amber)
+            .controlSize(.large)
+            .disabled(logNames.isEmpty)
+        }
+        .obsidianCard()
+    }
+
+    private var recoveryCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ConsoleCardHeader(
+                icon: "wrench.and.screwdriver.fill",
+                title: "Recovery / Reset Safe Graphics",
+                subtitle: "Use this if the game shows a black screen or fails to render after changing graphics.",
+                tint: ObsidianPalette.red
+            )
+            Text("Restores safe defaults: Shader Quality High (required by the shader pack), MSAA and TXAA Off, Shadows Normal, FXAA On, 120 FPS, 50% scale, and Deep Optimization On. Existing graphics settings are cleared first.")
+                .font(.caption)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: resetSafeGraphics) {
+                Label("Reset Safe Graphics (Fix Black Screen)", systemImage: "arrow.counterclockwise.circle.fill")
+                    .font(.subheadline.weight(.bold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 3)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ObsidianPalette.red)
+            .controlSize(.large)
+        }
+        .obsidianCard()
+    }
+
+    private func refreshLogs() {
+        logNames = existingDiagnosticLogURLs().map { $0.lastPathComponent }
+    }
+
+    private func resetSafeGraphics() {
+        errorMessage = nil
+        do {
+            let settings = Settings()
+            try settings.applySafeGraphicsReset()
+            refreshLogs()
+            showToast("Restored safe default graphics settings")
+        } catch {
+            errorMessage = "Could not reset graphics settings: \(error.localizedDescription)"
+        }
+    }
+
+    private func showToast(_ message: String) {
+        let token = UUID()
+        toastToken = token
+        withAnimation(.easeOut(duration: 0.16)) { toastMessage = message }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) {
+            guard toastToken == token else { return }
+            withAnimation(.easeIn(duration: 0.18)) { toastMessage = nil }
+        }
+    }
+}
+
 // MARK: - Display Link & Native Hooks
 
 @_cdecl("muguet_physical_memory")
@@ -3617,9 +4559,7 @@ func resetGraphicsSettings() {
 }
 
 func shareDiagnostics() {
-    let folder = documentsURL
-    let logs = ["apex-os-previous.log", "apex-os-runtime.log", "apex-os-crash.log"].map { folder.appendingPathComponent($0) }
-        .filter { FileManager.default.fileExists(atPath: $0.path) }
+    let logs = existingDiagnosticLogURLs()
     guard !logs.isEmpty,
           let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
           let window = scene.windows.first(where: { $0.isKeyWindow }),

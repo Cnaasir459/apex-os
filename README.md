@@ -16,7 +16,7 @@ APEX OS has two cooperating layers that are compiled into one native executable:
    - `main.rs` is the real process entry point.
    - `app.rs` runs the `winit` event loop and presents the game surface.
    - `gpu.rs` implements the Metal/wgpu command backend; `wasmtime` executes/precompiled game WebAssembly.
-   - `audio.rs`, `input.rs`, `touch.rs`, `pad.rs`, `config.rs`, `import.rs`, `mp.rs`, and related modules handle audio, controls, configuration, game-data import, and multiplayer.
+   - `audio.rs`, `input.rs`, `touch.rs`, `pad.rs`, `config.rs`, `game_data.rs`, `game_folder.rs`, `mods.rs`, `import.rs`, `mp.rs`, and related modules handle audio, controls, configuration, folder detection, read-only mods inspection, game-data import, and multiplayer.
 2. **SwiftUI launcher** (`ios/Launcher.swift`):
    - `build.rs` compiles it with `swiftc` for `arm64-apple-ios15.0`, produces a static library, and links it into the Rust binary.
    - Rust calls the Swift entry point `muguet_show_launcher`; Swift calls Rust C-ABI functions such as `muguet_import`, `muguet_game_ready`, and `muguet_reload_settings`.
@@ -73,15 +73,59 @@ The default bundle identifier is `com.apex.ios` (override with `BUNDLE_ID=...`).
 3. Download the **APEX-OS-IPA** artifact within its 7-day retention window.
 4. It contains `build/ApexOS.ipa` and `build/ApexOS.ipa.sha256`.
 
-The workflow builds from source on `macos-latest` with Rust 1.98.1, installs XcodeGen, runs `sh make-ios.sh --ipa`, verifies the IPA bundle, `com.apex.ios` identifier, `APEX OS` display name, ad-hoc signature, and both sideload entitlements, and rejects artifacts containing prohibited prebuilt resources or game data. The CI artifact is a **source-only host build without embedded game code**: its Play button remains disabled until you build locally with your own compatible game archive. CI does not bundle game data.
+The workflow builds from source on `macos-latest` with Rust 1.98.1, installs XcodeGen, runs `sh make-ios.sh --ipa`, verifies the IPA bundle, `com.apex.ios` identifier, `APEX OS` display name, ad-hoc signature, and both sideload entitlements, and rejects artifacts containing prohibited prebuilt resources or game data. The CI artifact is a **source-only app build without embedded game code** (roughly 7 MB); it never includes the roughly 20–22 GB external game data. Its launcher scans and validates game data pasted into Files, but Play remains disabled until you build locally with your own compatible game archive using `./make-ios.sh /path/to/game.zip --ipa`.
 
-## Game data and import
+## Game data and folder detection
 
-Use only game data you are legally entitled to use. The repository does not provide it.
+Use only game data you are legally entitled to use. The repository does not provide it. The extracted game data is roughly 20–22 GB and is never bundled in the source repository, the GitHub Actions artifact, or the launcher.
 
-- The app looks for `Documents/game/data/manifest.json`, `Documents/game/b/<build>/shaders/index.json`, and (when the app was not built with embedded game code) `Documents/game/b/<build>/game.wasm`.
-- On iOS, open the launcher and use **Import game data .zip** with a complete archive containing `data/` and `b/`, or copy the extracted folders into the app's Documents area via Files/Finder.
-- `game_ready()` and the launcher UI show a missing-game-data state until the required files are present. A source-only build additionally shows that game code is missing.
+### Automatic folder detection
+
+On launch, when the app becomes active, and when you tap **Rescan Files Folder**, APEX OS asynchronously scans `Files → On My iPhone → APEX OS` (`Documents/`) using directory metadata only. It does not load the game into RAM, copy files, or hash full assets. The scan can be cancelled, and the detected folder is saved in `Documents/game-folder.json` and revalidated on later launches.
+
+Supported layouts:
+
+- `APEX OS/game/data/manifest.json` with `APEX OS/game/b/<build>/shaders/index.json` (recommended)
+- `APEX OS/data/manifest.json` with `APEX OS/b/<build>/shaders/index.json`
+- Any immediate child folder: `APEX OS/<Folder>/data/manifest.json` with `APEX OS/<Folder>/b/<build>/shaders/index.json`
+- The same three positions where `manifest.json` sits directly in the extracted folder root instead of `data/`
+
+Directories named `saves`, `Mods`/`mods`, `missing-game-data`, `logs`, `data`, `b`, dot-folders, and symlinks are skipped as candidate game folders. User files are left untouched.
+
+For each candidate, validation checks that the manifest is present and valid (64 MB safety limit), every listed file exists with the expected size, and a shader pack exists at `b/<build>/shaders/index.json` with a valid non-empty JSON object. Optional non-final web documentation entries and `dlcList.xml` size differences are reconciled in the runtime manifest, and `env_test`/`verityradio` directories are skipped. A manifest alone never counts as ready.
+
+Launcher status values:
+
+- **DATA READY**: manifest and listed game files verified plus a valid shader pack. The Game Data card shows the detected path, layout, file count, total size, free storage, and verified resources.
+- **DATA MISSING**: no candidate folder was found. The card shows the exact Files steps and expected locations.
+- **DATA INCOMPLETE**: a folder was found but validation failed. The card reports the first missing or mismatched resource, its expected location, reason, sizes where relevant, and corrective action.
+
+Play additionally requires an app build with embedded game code. A source-only build (`sh make-ios.sh --ipa`) validates and detects external game data, but **Play stays disabled** because no game code is embedded. Build with `./make-ios.sh /path/to/game.zip --ipa` using game code you are legally allowed to use. External game data is never embedded into the IPA.
+
+### Alternative: ZIP import
+
+Open the launcher and use **Import game data .zip** with a complete archive containing `data/` and `b/`. ZIP import extracts the data files and `b/<build>/shaders/` into `Documents/game` (or a legacy `game/gamedat`), then the launcher rescans. iOS import does not install or run a standalone `game.wasm`; Play still needs game code embedded at build time. Automatic detection never copies or extracts anything; ZIP import is the only path that writes game data.
+
+### Files paste instructions
+
+1. On a computer, extract your complete compatible game archive.
+2. Open `Files → On My iPhone → APEX OS`.
+3. Copy the extracted `data` folder and `b` folder into `On My iPhone → APEX OS → game` (recommended), or directly into `On My iPhone → APEX OS`.
+4. Return to APEX OS or tap **Rescan Files Folder**. Both `data/manifest.json` and `b/<build>/shaders/index.json` are required.
+
+On-device extraction needs temporary space for both the archive and extracted files; extracting on a computer first needs space only for the extracted data.
+
+### Mods, incompatible RPF files, and known limits
+
+- This build has **no RPF or script mod replacement/mounting loader**. `Documents/Mods` is inspected read-only in **Mods & Utilities**; files are listed with type/size messages and are never mounted, patched, copied, moved, or deleted. `.off` is not interpreted because no mod loader exists.
+- A suspicious `.rpf` such as a `v_int_44.rpf` replacement far larger than the expected ~5.5 MB (for example ~43.3 MB) is a warning sign, but size alone is not proof of corruption. Keep incompatible modded RPF files out of the game data folder; if the game reports a Fatal disc error (code -3), restore unmodified game files. This app does not claim to prevent that error.
+- Device performance is not guaranteed. On iPhone 11 Pro (`iPhone12,3`, A13) and newer devices, iOS decides how much RAM is usable; a fixed ~3.7 GB usable-RAM figure is **not** guaranteed, and memory entitlements do not increase device RAM. Thermal throttling and memory pressure can reduce FPS. Graphics presets default conservatively (Ultra Low, Low, Balanced, High, Custom).
+- `NSLocalNetworkUsageDescription` is kept because UDP multiplayer really binds local sockets for LAN hosting and server connections.
+
+### Planned work
+
+- Move app lifecycle handling to `SceneDelegate` and add external-display support where appropriate.
+- Add deeper NativeMallocTrack-inspired memory diagnostics on top of the existing logs and device-state screen.
 
 ## Sideloading and signing limitations
 
