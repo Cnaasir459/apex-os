@@ -15,8 +15,6 @@ Thumbs.db
 *.ipa
 *.sha256
 *.enc
-*.wasm
-*.cwasm
 *.rpf
 *.torrent
 /data/
