@@ -25,6 +25,10 @@ jobs:
         with:
           lfs: false
 
+      - name: Pull embedded game code
+        shell: bash
+        run: git lfs pull --include="game.wasm"
+
       - name: Install Rust 1.98.1 with iOS target
         shell: bash
         run: |
@@ -40,7 +44,7 @@ jobs:
 
       - name: Build Apex OS app and IPA from source
         shell: bash
-        run: bash make-ios.sh --ipa
+        run: bash make-ios.sh game.wasm --ipa
 
       - name: Verify signed app and entitlements
         shell: bash
@@ -49,6 +53,9 @@ jobs:
           codesign --verify --deep --strict "$app"
           codesign -d --entitlements :- "$app"
           plutil -p "$app/Info.plist" | grep -E 'CFBundleDisplayName|CFBundleShortVersionString|CFBundleVersion|MinimumOSVersion|LSSupportsGameMode|UIFileSharingEnabled'
+          test "$(stat -f%z "$app/apex-os")" -gt 20000000
+          xcrun otool -l "$app/apex-os" | grep -q '__GAME'
+          ls -lh "$app/apex-os"
 
       - name: Name IPA artifact and generate checksum
         shell: bash

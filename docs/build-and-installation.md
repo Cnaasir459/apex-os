@@ -35,7 +35,7 @@ The iOS build uses `ios/Launcher.swift` and the XcodeGen specification in `ios/p
 
 ## Build the iOS app with GitHub Actions
 
-Open **Actions → Build and package GTAV RP IPA → Run workflow** on the repository's `main` branch. The workflow installs Rust 1.98.1 with the iOS target and XcodeGen, builds `ApexOS.app` from source with `make-ios.sh --ipa`, verifies the signed app and entitlements, and uploads the `Apex-OS-GTA-V-IPA` artifact within 7 days; it contains `GTA-V.ipa` and `GTA-V.ipa.sha256`. The workflow does not check out Git LFS files and builds the app without embedded game code, so import game data in the app after installation.
+Open **Actions → Build and package GTAV RP IPA → Run workflow** on the repository's `main` branch. The workflow installs Rust 1.98.1 with the iOS target and XcodeGen, pulls the tracked `game.wasm` LFS asset, builds `ApexOS.app` from source with `make-ios.sh game.wasm --ipa` so the precompiled game code is embedded, verifies the signed app and entitlements, and uploads the `Apex-OS-GTA-V-IPA` artifact within 7 days; it contains `GTA-V.ipa` and `GTA-V.ipa.sha256`. Game data and shaders are not embedded, so import them in the app after installation.
 
 The workflow's ad-hoc signature is not a substitute for signing with a certificate/profile accepted by the target device. Before installation, re-sign or import the IPA through a trusted sideloading tool, and retain the app's required entitlements. Availability and behavior depend on the signing method and device.
 

@@ -6,7 +6,7 @@ A native ARM64 launcher for compatible game files on iOS, iPadOS, and macOS. The
 
 ## Source-built iOS app and CI IPA
 
-The GitHub Actions workflow [`.github/workflows/build-game-ipa.yml`](.github/workflows/build-game-ipa.yml) builds `ApexOS.app` from the Rust and Swift sources (`ios/Launcher.swift`, `ios/project.yml`, and `make-ios.sh`). It signs the app ad-hoc with `ios/ApexOS-sideload.entitlements` and uploads `GTA-V.ipa` plus `GTA-V.ipa.sha256` as the `Apex-OS-GTA-V-IPA` artifact for 7 days. The artifact and file names are retained for compatibility.
+The GitHub Actions workflow [`.github/workflows/build-game-ipa.yml`](.github/workflows/build-game-ipa.yml) builds `ApexOS.app` from the Rust and Swift sources (`ios/Launcher.swift`, `ios/project.yml`, and `make-ios.sh`), embedding the precompiled game code from the tracked `game.wasm` LFS asset. It signs the app ad-hoc with `ios/ApexOS-sideload.entitlements` and uploads `GTA-V.ipa` plus `GTA-V.ipa.sha256` as the `Apex-OS-GTA-V-IPA` artifact for 7 days. The artifact and file names are retained for compatibility.
 
 The source-built app's metadata is:
 
