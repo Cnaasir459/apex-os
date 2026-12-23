@@ -12,6 +12,14 @@ on:
           - macos-15-intel
           - macos-latest
           - macos-15
+      build_mode:
+        description: Build with the private game module (fails clearly if its inputs are missing), or choose source-only
+        required: true
+        type: choice
+        default: game
+        options:
+          - game
+          - source-only
       game_wasm_repo:
         description: Private owner/repository containing the WASM release asset (leave blank for source-only build)
         required: false
@@ -75,7 +83,7 @@ jobs:
             ${{ runner.os }}-apex-os-ios-
 
       - name: Download private game module
-        if: ${{ inputs.game_wasm_repo != '' || inputs.game_wasm_tag != '' || inputs.game_wasm_asset != '' }}
+        if: ${{ inputs.build_mode == 'game' }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GAME_WASM_READ_TOKEN }}
@@ -101,11 +109,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -s target/private-game/game.wasm ]; then
-            sh make-ios.sh "$PWD/target/private-game/game.wasm" --ipa
-          else
+          if [ "$BUILD_MODE" = "source-only" ]; then
             sh make-ios.sh --ipa
+          else
+            test -s target/private-game/game.wasm || { echo "Game-code build requested, but the private WASM download is missing." >&2; exit 1; }
+            sh make-ios.sh "$PWD/target/private-game/game.wasm" --ipa
           fi
+        env:
+          BUILD_MODE: ${{ inputs.build_mode }}
 
       - name: Remove private game input and precompile intermediates
         if: always()
