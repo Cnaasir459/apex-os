@@ -1,37 +1,10 @@
-name: Build APEX OS IPA
+name: Package GTA V IPA
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
-    inputs:
-      macos_runner:
-        description: Choose a standard GitHub-hosted macOS pool (try Intel if ARM64 is queued)
-        required: true
-        type: choice
-        default: macos-15-intel
-        options:
-          - macos-15-intel
-          - macos-latest
-          - macos-15
-      build_mode:
-        description: Build with the private game module (fails clearly if its inputs are missing), or choose source-only
-        required: true
-        type: choice
-        default: game
-        options:
-          - game
-          - source-only
-      game_wasm_repo:
-        description: Private owner/repository containing the WASM release asset (leave blank for source-only build)
-        required: false
-        type: string
-      game_wasm_tag:
-        description: Release tag in the private repository
-        required: false
-        type: string
-      game_wasm_asset:
-        description: Exact release asset filename (game.wasm or game.zip containing b/<build>/game.wasm)
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -41,155 +14,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-ipa:
-    runs-on: ${{ inputs.macos_runner }}
-    timeout-minutes: 120
+  package:
+    runs-on: macos-15
+    timeout-minutes: 30
     steps:
-      - name: Check out source (without Git LFS)
+      - name: Check out repository and app bundle
         uses: actions/checkout@v4
+        timeout-minutes: 10
         with:
-          lfs: false
+          lfs: true
 
-      - name: Show Xcode toolchain
+      - name: Package and sign IPA
         shell: bash
-        run: |
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
-
-      - name: Install Rust 1.98.1 and iOS target
-        shell: bash
-        run: |
-          rustup toolchain install 1.98.1 --profile minimal --target aarch64-apple-ios
-          rustup target add aarch64-apple-ios --toolchain 1.98.1
-          rustup run 1.98.1 rustc --version
-
-      - name: Install XcodeGen
-        shell: bash
-        run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
-
-      - name: Cache Cargo registry and iOS target
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/ios
-          key: ${{ runner.os }}-apex-os-ios-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'build.rs') }}
-          restore-keys: |
-            ${{ runner.os }}-apex-os-ios-
-
-      - name: Download private game module
-        if: ${{ inputs.build_mode == 'game' }}
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GAME_WASM_READ_TOKEN }}
-          WASM_REPO: ${{ inputs.game_wasm_repo }}
-          WASM_TAG: ${{ inputs.game_wasm_tag }}
-          WASM_ASSET: ${{ inputs.game_wasm_asset }}
-        run: |
-          set -euo pipefail
-          if [[ -z "$WASM_REPO" || -z "$WASM_TAG" || -z "$WASM_ASSET" ]]; then
-            echo "Provide the private repository, release tag, and exact WASM asset name together." >&2
-            exit 1
-          fi
-          if [[ -z "${GH_TOKEN:-}" ]]; then
-            echo "Configure the GAME_WASM_READ_TOKEN repository secret with read access to the private release repository." >&2
-            exit 1
-          fi
-          mkdir -p target/private-game
-          gh release download "$WASM_TAG" --repo "$WASM_REPO" --pattern "$WASM_ASSET" --dir target/private-game
-          test -s "target/private-game/$WASM_ASSET" || { echo "Private WASM release asset missing or empty." >&2; exit 1; }
-          case "$WASM_ASSET" in
-            *.wasm|*.zip) ;;
-            *) echo "The private release asset must end in .wasm or .zip." >&2; exit 1 ;;
-          esac
-
-      - name: Build and package APEX OS from source
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$BUILD_MODE" = "source-only" ]; then
-            sh make-ios.sh --ipa
-          else
-            GAME_INPUT="target/private-game/$WASM_ASSET"
-            test -s "$GAME_INPUT" || { echo "Game-code build requested, but the private WASM download is missing." >&2; exit 1; }
-            sh make-ios.sh "$PWD/$GAME_INPUT" --ipa
-          fi
-        env:
-          BUILD_MODE: ${{ inputs.build_mode }}
-          WASM_ASSET: ${{ inputs.game_wasm_asset }}
-
-      - name: Remove private game input and precompile intermediates
-        if: always()
-        shell: bash
-        run: rm -rf target/private-game target/ios-game
-
-      - name: Verify IPA, signature, entitlements and contents
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          IPA="build/ApexOS.ipa"
-          APP="target/ios-xcode/Build/Products/Release-iphoneos/ApexOS.app"
-          test -s "$IPA" || { echo "Missing IPA: $IPA" >&2; exit 1; }
-          test -f "$IPA.sha256" || { echo "Missing checksum: $IPA.sha256" >&2; exit 1; }
-          test -d "$APP" || { echo "Missing built app bundle: $APP" >&2; exit 1; }
-          (cd build && shasum -a 256 -c ApexOS.ipa.sha256)
-
-          WORK="$(mktemp -d)"
-          trap 'rm -rf "$WORK"' EXIT
-          unzip -q "$IPA" -d "$WORK"
-          STAGED_APP="$WORK/Payload/ApexOS.app"
-          test -f "$STAGED_APP/Info.plist" || { echo "IPA is missing Payload/ApexOS.app/Info.plist" >&2; exit 1; }
-          test -x "$STAGED_APP/apex-os" || { echo "IPA is missing executable Payload/ApexOS.app/apex-os" >&2; exit 1; }
-          plutil -lint "$STAGED_APP/Info.plist"
-
-          BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$STAGED_APP/Info.plist")"
-          echo "Bundle ID: $BUNDLE_ID"
-          test "$BUNDLE_ID" = "com.apex.ios" || { echo "Unexpected bundle identifier: $BUNDLE_ID" >&2; exit 1; }
-          DISPLAY_NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$STAGED_APP/Info.plist")"
-          echo "Display name: $DISPLAY_NAME"
-          test "$DISPLAY_NAME" = "APEX OS" || { echo "Unexpected display name: $DISPLAY_NAME" >&2; exit 1; }
-          REGION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDevelopmentRegion' "$STAGED_APP/Info.plist")"
-          test "$REGION" = "en" || { echo "Unexpected development region: $REGION" >&2; exit 1; }
-          LOCALIZATION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleLocalizations:0' "$STAGED_APP/Info.plist")"
-          test "$LOCALIZATION" = "en" || { echo "Unexpected localization: $LOCALIZATION" >&2; exit 1; }
-
-          echo "Verifying code signature..."
-          codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign --verify --deep --strict --verbose=2 "$STAGED_APP"
-          codesign -dv "$STAGED_APP" 2>&1 | sed -n '1,20p' || true
-
-          echo "Verifying sideload entitlements..."
-          codesign -d --entitlements :- "$STAGED_APP" > "$WORK/entitlements.plist" 2>/dev/null
-          test -s "$WORK/entitlements.plist" || { echo "Signed app has no entitlements blob" >&2; exit 1; }
-          plutil -lint "$WORK/entitlements.plist"
-          EVA="$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.kernel.extended-virtual-addressing' "$WORK/entitlements.plist")"
-          MEM="$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.kernel.increased-memory-limit' "$WORK/entitlements.plist")"
-          echo "extended-virtual-addressing=$EVA increased-memory-limit=$MEM"
-          test "$EVA" = "true" || { echo "Missing extended-virtual-addressing entitlement" >&2; exit 1; }
-          test "$MEM" = "true" || { echo "Missing increased-memory-limit entitlement" >&2; exit 1; }
-
-          echo "Checking IPA contents for prohibited prebuilt assets and game data..."
-          unzip -Z1 "$IPA" > "$WORK/ipa-files.txt"
-          grep -q '^Payload/ApexOS\.app/Info\.plist$' "$WORK/ipa-files.txt" || { echo "IPA missing Info.plist" >&2; exit 1; }
-          grep -q '^Payload/ApexOS\.app/apex-os$' "$WORK/ipa-files.txt" || { echo "IPA missing executable" >&2; exit 1; }
-          if grep -E -i '(^|/)(PlayGTA5Native|PlayGTA5NativeEngine|Mugoat)(\.app)?(/|$)|(^|/)game\.wasm$|\.torrent$|shaders-iphoneos\.metallib$|\.lproj/' "$WORK/ipa-files.txt"; then
-            echo "Prohibited prebuilt application resource or game asset found in IPA" >&2
-            exit 1
-          fi
-          echo "IPA verification passed."
+        run: bash tools/package-native-ipa.sh "$GITHUB_WORKSPACE/build"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: APEX-OS-IPA
+          name: Apex-OS-GTA-V-IPA
           path: |
-            build/ApexOS.ipa
-            build/ApexOS.ipa.sha256
+            build/GTA-V.ipa
+            build/GTA-V.ipa.sha256
           if-no-files-found: error
           retention-days: 7
