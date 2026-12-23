@@ -1,9 +1,6 @@
 name: Build APEX OS IPA
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       game_wasm_repo:
