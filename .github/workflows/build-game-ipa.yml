@@ -29,7 +29,7 @@ on:
         required: false
         type: string
       game_wasm_asset:
-        description: Exact standalone WASM release asset filename
+        description: Exact release asset filename (game.wasm or game.zip containing b/<build>/game.wasm)
         required: false
         type: string
 
@@ -103,7 +103,10 @@ jobs:
           mkdir -p target/private-game
           gh release download "$WASM_TAG" --repo "$WASM_REPO" --pattern "$WASM_ASSET" --dir target/private-game
           test -s "target/private-game/$WASM_ASSET" || { echo "Private WASM release asset missing or empty." >&2; exit 1; }
-          mv "target/private-game/$WASM_ASSET" target/private-game/game.wasm
+          case "$WASM_ASSET" in
+            *.wasm|*.zip) ;;
+            *) echo "The private release asset must end in .wasm or .zip." >&2; exit 1 ;;
+          esac
 
       - name: Build and package APEX OS from source
         shell: bash
@@ -112,11 +115,13 @@ jobs:
           if [ "$BUILD_MODE" = "source-only" ]; then
             sh make-ios.sh --ipa
           else
-            test -s target/private-game/game.wasm || { echo "Game-code build requested, but the private WASM download is missing." >&2; exit 1; }
-            sh make-ios.sh "$PWD/target/private-game/game.wasm" --ipa
+            GAME_INPUT="target/private-game/$WASM_ASSET"
+            test -s "$GAME_INPUT" || { echo "Game-code build requested, but the private WASM download is missing." >&2; exit 1; }
+            sh make-ios.sh "$PWD/$GAME_INPUT" --ipa
           fi
         env:
           BUILD_MODE: ${{ inputs.build_mode }}
+          WASM_ASSET: ${{ inputs.game_wasm_asset }}
 
       - name: Remove private game input and precompile intermediates
         if: always()
