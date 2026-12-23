@@ -3,6 +3,15 @@ name: Build APEX OS IPA
 on:
   workflow_dispatch:
     inputs:
+      macos_runner:
+        description: Choose a standard GitHub-hosted macOS pool (try Intel if ARM64 is queued)
+        required: true
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-latest
+          - macos-15
       game_wasm_repo:
         description: Private owner/repository containing the WASM release asset (leave blank for source-only build)
         required: false
@@ -25,7 +34,7 @@ concurrency:
 
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos_runner }}
     timeout-minutes: 120
     steps:
       - name: Check out source (without Git LFS)

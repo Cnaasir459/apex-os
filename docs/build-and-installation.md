@@ -50,12 +50,12 @@ Windows and Linux cannot build the iOS app.
 
 ## GitHub Actions workflow
 
-Open **Actions → Build APEX OS IPA → Run workflow** on `main`. This workflow runs only when manually dispatched, so ordinary pushes do not request a macOS runner. For a game-code build, first upload the standalone `game.wasm` as a release asset in a private GitHub repository. Add a repository secret named `GAME_WASM_READ_TOKEN` with read-only access to that private repository's releases. In the dispatch form, provide the private `owner/repository`, release tag, and exact asset filename. Leave all three inputs blank for a source-only build.
+Open **Actions → Build APEX OS IPA → Run workflow** on `main`. This workflow runs only when manually dispatched, so ordinary pushes do not request a macOS runner. Choose `macos-15-intel` first to use a different standard runner pool from the ARM64 default; if it queues, retry with `macos-latest` or `macos-15`. Runner labels can reduce dependence on one pool, but GitHub capacity can still delay any hosted macOS job. Standard GitHub-hosted runners are free for public repositories. For a game-code build, first upload the standalone `game.wasm` as a release asset in a private GitHub repository. Add a repository secret named `GAME_WASM_READ_TOKEN` with read-only access to that private repository's releases. In the dispatch form, provide the private `owner/repository`, release tag, and exact asset filename. Leave all three inputs blank for a source-only build.
 
 The workflow:
 
 - Checks out with `actions/checkout@v4` and `lfs: false`.
-- Installs Rust 1.98.1 with `aarch64-apple-ios` and XcodeGen on `macos-latest`.
+- Uses the selected standard GitHub-hosted macOS runner label (`macos-15-intel`, `macos-latest`, or `macos-15`), then installs Rust 1.98.1 with `aarch64-apple-ios` and XcodeGen.
 - Caches `~/.cargo/registry`, `~/.cargo/git`, and `target/ios`.
 - Runs `sh make-ios.sh --ipa` from source when manually dispatched. With the private release inputs, it downloads the standalone WASM to the ephemeral runner, precompiles and embeds it, then removes the input and precompile intermediates. With blank inputs, it makes a source-only build. The WASM is never checked into this repository or uploaded as a workflow artifact.
 - Verifies the IPA exists, contains `Payload/ApexOS.app` with `Info.plist` and the `apex-os` executable, uses bundle identifier `com.apex.ios` with display name `APEX OS` and English localization, passes `codesign --verify`, carries the two sideload memory entitlements in its signed entitlement blob, and contains no prohibited prebuilt app resources or game data.
