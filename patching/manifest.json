@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "baselineIpaSha256": "bce20c82cfa17eb9979f5196293c02e52dfafa6ba13dc50b7d4752bb7b8c43dd",
+  "mainExecutablePath": "Payload/PlayGTA5NativeEngine.app/PlayGTA5NativeEngine",
+  "mainExecutableSha256": "3df825739ca7204a70cee2dc1e94a1dfffc9a4d7d17a11270ca0126e2ac7134c",
+  "patches": [
+    {
+      "id": "apex-display-name-v1",
+      "description": "Change the home-screen display name from GTA V Port to APEX-OS.",
+      "entry": "Payload/PlayGTA5NativeEngine.app/Info.plist",
+      "expectedFileSha256": "8a7e81b21c02a76855aad9d7822c19d821c0b77f879cf0150794303083b97e7d",
+      "patchedFileSha256": "c39da8349ae7480a627a10a01ace47e7c81f58d34c515aebd286abecd013c8ae",
+      "oldBytes": "<key>CFBundleDisplayName</key>\n\t<string>GTA V Port</string>",
+      "newBytes": "<key>CFBundleDisplayName</key>\n\t<string>APEX-OS</string>",
+      "engineBytesMustRemainUnchanged": true
+    }
+  ]
+}
