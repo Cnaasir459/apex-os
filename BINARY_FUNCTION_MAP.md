@@ -22,7 +22,7 @@ REA 7.2.0 is installed, but no REA analysis MCP tools are connected in this sess
 | `PortViewController.onlinePrimary()` | `0x1001a4b0c` | Online action path. `BL` at `0x1001a4cec` (word `0x9400d0a5`) calls `OnlineAccount.refreshConfig(_:)` (`0x1001d8f80`); `BL` at `0x1001a4dac` (word `0x9400cdec`) calls `OnlineAccount.refreshPack` (`0x1001d855c`); `BL` at `0x1001a4fc8` (word `0x9400287c`) calls `startGame()` (`0x1001af1b8`). Other direct calls ask for the online touch scheme/mod state and offer pack installation. | High for direct calls |
 | `PortViewController.refreshOnlineHome()` | `0x1001a5108` | Builds the online home state and calls `HomeView.setOnline(_:)` at `0x100126bc0`; reads account `playerId`, mode and portal state, and patch state. | High for direct calls |
 | `HomeView.buildCards()` | `0x1001203b0` | Home card construction. `HomeView.showOnline(_:)` is at `0x100121da0`; `HomeView.tapped(_:)` is at `0x100122fa4`; `HomeView.openCardPage()` is at `0x100122858`. These symbols establish a card-based navigation layer. | High for symbols; medium for UI semantics |
-| `FriendsViewController.viewDidLoad()` | `0x1001e3bb0` | Friends screen setup. `FriendsViewController.reload` and `act(name:id:)` have separate symbols, with the latter leading into `OnlineAccount.friends(action:name:id:)` (`0x1001dd98c`). | High for symbols; medium for action edge |
+| `FriendsViewController.viewDidLoad()` | `0x1001e3bb0` | Friends screen setup. Direct `BL` xrefs to `OnlineAccount.friends(action:name:id:)` (`0x1001dd98c`) occur at `0x1001e3db4` (word `0x97ffe6f6`) and in UI/action callback ranges at `0x1001e3e98`, `0x1001e428c`, `0x1001e56e0`, and `0x1001e59ac`. | High for symbols and direct calls |
 
 ## Account and portal functions
 
