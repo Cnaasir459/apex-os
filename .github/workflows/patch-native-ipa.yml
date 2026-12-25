@@ -1,3 +1,4 @@
+Warning: fs was declared with const; use let for reassignable variables.
 name: Patch and sign existing native IPA
 
 on:
@@ -73,24 +74,26 @@ jobs:
           ditto -x -k "$RUNNER_TEMP/patched-unsigned.ipa" "$RUNNER_TEMP/package"
           APP="$RUNNER_TEMP/package/Payload/PlayGTA5NativeEngine.app"
           test -d "$APP"
+          EXPECTED_ENGINE="$(python3 -c 'import json; print(json.load(open("patching/manifest.json"))["mainExecutableSha256"])')"
+          test "$(shasum -a 256 "$APP/PlayGTA5NativeEngine" | awk '{print $1}')" = "$EXPECTED_ENGINE"
+          cp "$APP/PlayGTA5NativeEngine" "$RUNNER_TEMP/pre-sign-engine"
           cp "$RUNNER_TEMP/profile.mobileprovision" "$APP/embedded.mobileprovision"
           codesign --force --sign "$SIGNING_IDENTITY" --entitlements patching/entitlements.plist --timestamp=none "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
+          python3 tools/verify_macho_preserved.py "$RUNNER_TEMP/pre-sign-engine" "$APP/PlayGTA5NativeEngine"
 
       - name: Package and verify signed IPA
         run: |
           set -euo pipefail
           APP="$RUNNER_TEMP/package/Payload/PlayGTA5NativeEngine.app"
           EXPECTED_ENGINE="$(python3 -c 'import json; print(json.load(open("patching/manifest.json"))["mainExecutableSha256"])')"
-          ACTUAL_ENGINE="$(shasum -a 256 "$APP/PlayGTA5NativeEngine" | awk '{print $1}')"
-          test "$ACTUAL_ENGINE" = "$EXPECTED_ENGINE"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist")" = "APEX-OS"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/package/Payload" "$RUNNER_TEMP/APEX-OS-native.ipa"
           unzip -t "$RUNNER_TEMP/APEX-OS-native.ipa"
           mkdir -p "$RUNNER_TEMP/verify-ipa"
           ditto -x -k "$RUNNER_TEMP/APEX-OS-native.ipa" "$RUNNER_TEMP/verify-ipa"
           VERIFIED_APP="$RUNNER_TEMP/verify-ipa/Payload/PlayGTA5NativeEngine.app"
-          test "$(shasum -a 256 "$VERIFIED_APP/PlayGTA5NativeEngine" | awk '{print $1}')" = "$EXPECTED_ENGINE"
+          python3 tools/verify_macho_preserved.py "$RUNNER_TEMP/pre-sign-engine" "$VERIFIED_APP/PlayGTA5NativeEngine"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$VERIFIED_APP/Info.plist")" = "APEX-OS"
           codesign --verify --deep --strict --verbose=2 "$VERIFIED_APP"
           codesign -d --entitlements :- "$VERIFIED_APP" > "$RUNNER_TEMP/verified-entitlements.plist" 2>/dev/null
@@ -100,16 +103,19 @@ jobs:
           RESOURCE_SHA="$(python3 -c 'import json; print(json.load(open("patching/manifest.json"))["patches"][0]["patchedFileSha256"])')"
           UNSIGNED_SHA="$(shasum -a 256 "$RUNNER_TEMP/patched-unsigned.ipa" | awk '{print $1}')"
           SIGNED_SHA="$(shasum -a 256 "$RUNNER_TEMP/APEX-OS-native.ipa" | awk '{print $1}')"
-          python3 - "$RUNNER_TEMP/APEX-OS-native.patch-report.json" "$BASELINE_SHA" "$UNSIGNED_SHA" "$SIGNED_SHA" "$EXPECTED_ENGINE" "$RESOURCE_SHA" <<'PY'
+          SIGNED_ENGINE_SHA="$(shasum -a 256 "$VERIFIED_APP/PlayGTA5NativeEngine" | awk '{print $1}')"
+          python3 - "$RUNNER_TEMP/APEX-OS-native.patch-report.json" "$BASELINE_SHA" "$UNSIGNED_SHA" "$SIGNED_SHA" "$EXPECTED_ENGINE" "$SIGNED_ENGINE_SHA" "$RESOURCE_SHA" <<'PY'
           import json, sys
-          path, baseline, unsigned, signed, engine, resource = sys.argv[1:]
+          path, baseline, unsigned, signed, engine, signed_engine, resource = sys.argv[1:]
           with open(path, "w", encoding="utf-8") as f:
               json.dump({
                   "patchId": "apex-display-name-v1",
                   "baselineIpaSha256": baseline,
                   "patchedUnsignedIpaSha256": unsigned,
                   "signedIpaSha256": signed,
-                  "mainExecutableSha256": engine,
+                  "mainExecutablePreSignSha256": engine,
+                  "mainExecutableSignedSha256": signed_engine,
+                  "nativeCodePreserved": True,
                   "patchedInfoPlistSha256": resource,
                   "displayName": "APEX-OS",
                   "signatureVerified": True
