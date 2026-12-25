@@ -6,8 +6,8 @@ Target: `PlayGTA5NativeEngine.app/PlayGTA5NativeEngine`, from the pinned v2.0.0 
 
 - SHA-256: `3df825739ca7204a70cee2dc1e94a1dfffc9a4d7d17a11270ca0126e2ac7134c`
 - Mach-O: thin 64-bit ARM64 `MH_EXECUTE`, UUID `ba5df324899c316082adc520a1232517`
-- `__TEXT,__text`: VM address `0x100004000`, file offset `0x4000`, size `0x2edc720`
-- `__TEXT,__cstring`: VM address `0x1030f0000`, file offset `0x30f0000`, size `0x4e2001`
+- `__TEXT,__text`: VM address `0x100004000`, file offset `0x4000`, size `0x2ed7da0` (49,118,624 bytes)
+- `__TEXT,__cstring`: VM address `0x1030f0000`, file offset `0x30f0000`, size `0x4e1d01` (5,119,233 bytes)
 - `LC_SYMTAB`: 1,825,239 nlist records; symbol names remain available in the executable.
 
 This pass parsed the Mach-O load commands and symbol table and decoded ARM64 direct `BL` targets in bounded windows around named Swift symbols. Reported call sites are observations from the file, not runtime traces. Swift symbols do not carry reliable function sizes here; a symbol start is exact, but a boundary inferred from the next symbol is only a search window. Register-indirect calls and all full control-flow paths have not been decompiled.
