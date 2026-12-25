@@ -17,10 +17,11 @@ APEX OS has two cooperating layers that are compiled into one native executable:
    - `app.rs` runs the `winit` event loop and presents the game surface.
    - `gpu.rs` implements the Metal/wgpu command backend; `wasmtime` executes/precompiled game WebAssembly.
    - `audio.rs`, `input.rs`, `touch.rs`, `pad.rs`, `config.rs`, `game_data.rs`, `game_folder.rs`, `mods.rs`, `import.rs`, `mp.rs`, and related modules handle audio, controls, configuration, folder detection, read-only mods inspection, game-data import, and multiplayer.
-2. **SwiftUI launcher** (`ios/Launcher.swift`):
-   - `build.rs` compiles it with `swiftc` for `arm64-apple-ios15.0`, produces a static library, and links it into the Rust binary.
+2. **SwiftUI launcher** (`ios/Launcher.swift`, `ios/OnlineClient.swift`):
+   - `build.rs` compiles both Swift files with `swiftc` for `arm64-apple-ios15.0`, produces a static library, and links it into the Rust binary.
    - Rust calls the Swift entry point `muguet_show_launcher`; Swift calls Rust C-ABI functions such as `muguet_import`, `muguet_game_ready`, and `muguet_reload_settings`.
    - `Launcher.swift` is therefore active application code even though it is not listed in `ios/project.yml`.
+   - `OnlineClient.swift` adds account registration/login, Keychain Bearer token storage, device registration, authenticated online room create/join, and the authenticated kick/ban WebSocket.
 
 ### iOS build pipeline
 
@@ -74,6 +75,22 @@ The default bundle identifier is `com.apex.ios` (override with `BUNDLE_ID=...`).
 4. It contains `build/ApexOS.ipa` and `build/ApexOS.ipa.sha256`.
 
 The workflow builds from source on `macos-latest` with Rust 1.98.1, installs XcodeGen, runs `sh make-ios.sh --ipa`, verifies the IPA bundle, `com.apex.ios` identifier, `APEX OS` display name, ad-hoc signature, and both sideload entitlements, and rejects artifacts containing prohibited prebuilt resources or game data. The CI artifact is a **source-only app build without embedded game code** (roughly 7 MB); it never includes the roughly 20–22 GB external game data. Its launcher scans and validates game data pasted into Files, but Play remains disabled until you build locally with your own compatible game archive using `./make-ios.sh /path/to/game.zip --ipa`.
+
+### Online account validation workflow
+
+`.github/workflows/swift-client.yml` runs on pull requests, pushes to `main`, and manual dispatches on `macos-15`. It typechecks and statically compiles `ios/Launcher.swift` and `ios/OnlineClient.swift` with the iOS SDK, mirroring the `build.rs` compilation step. This validates Swift compilation only; it does not run the app on a device or simulate gameplay.
+
+## Online account and multiplayer control plane
+
+The **Multiplayer** settings screen includes an **Online Account** card backed by `ios/OnlineClient.swift`:
+
+- Register or sign in against the APEX-OS Online backend (`https://apex-online-server.onrender.com` by default, editable under **Server (Advanced)**).
+- The Bearer token is stored in the iOS Keychain and restored/validated with `GET /auth/me` when the screen opens. The device is registered with `POST /auth/device`.
+- Creating a room calls `POST /online/session/create` with the room code as `sessionName`, optional password, and max players. Joining resolves the entered room code to the newest matching session from `GET /online/sessions` and calls `POST /online/session/join`.
+- The client never sends a `playerId`; the backend derives `host` and `players` from the authenticated account behind the Bearer token.
+- While signed in, the client connects to `/ws` with `Authorization: Bearer <token>`, sends `ping` heartbeats, and surfaces kick/ban notices delivered by server moderation.
+
+This account layer is the authenticated session control plane. In-game gameplay packets still use the existing local/LAN UDP transport (`mp.rs`); this repository does not implement or claim global GTA Online game-world networking.
 
 ## Game data and folder detection
 

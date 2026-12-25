@@ -1,0 +1,48 @@
+name: Validate iOS Swift client
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apex-os-swift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Typecheck Swift launcher and online client
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          SWIFTC="$(xcrun --sdk iphoneos -f swiftc)"
+          "$SWIFTC" -parse-as-library -typecheck \
+            -target arm64-apple-ios15.0 -sdk "$SDK" \
+            -module-name ApexOSLauncher \
+            ios/Launcher.swift ios/OnlineClient.swift
+
+      - name: Compile Swift static library (build.rs parity)
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          SWIFTC="$(xcrun --sdk iphoneos -f swiftc)"
+          OUT="$(mktemp -d)"
+          "$SWIFTC" -parse-as-library -emit-library -static -O \
+            -module-name ApexOSLauncher \
+            -target arm64-apple-ios15.0 -sdk "$SDK" \
+            ios/Launcher.swift ios/OnlineClient.swift \
+            -o "$OUT/libapexoslauncher.a"
+          test -s "$OUT/libapexoslauncher.a"

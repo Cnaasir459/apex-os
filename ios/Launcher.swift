@@ -3663,6 +3663,11 @@ private struct SaveDataManagerSheet: View {
 
 struct MultiplayerSettingsView: View {
     @ObservedObject var settings: Settings
+    @ObservedObject private var account = OnlineAccountStore.shared
+    @State private var authMode = "login"
+    @State private var authUsername = ""
+    @State private var authEmail = ""
+    @State private var authPassword = ""
     @State private var serverExpanded = false
     @State private var errorMessage: String?
     @State private var toastMessage: String?
@@ -3679,6 +3684,18 @@ struct MultiplayerSettingsView: View {
                         subtitle: "Host a private room, join with a room code, connect to the public lobby, or host over local Wi-Fi.",
                         tint: ObsidianPalette.violet
                     )
+
+                    accountCard
+
+                    if let notice = account.lastModerationNotice {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ErrorBanner(message: notice)
+                            Button("Dismiss") { account.dismissModerationNotice() }
+                                .font(.caption.weight(.bold))
+                                .buttonStyle(.bordered)
+                                .tint(ObsidianPalette.red)
+                        }
+                    }
 
                     if let errorMessage {
                         ErrorBanner(message: errorMessage)
@@ -3702,7 +3719,7 @@ struct MultiplayerSettingsView: View {
 
                     audioCard
 
-                    Text("Multiplayer settings are saved when you press Play or Resume. Room codes are not saved as your active server connection.")
+                    Text("Multiplayer settings are saved when you press Play or Resume. Online account sessions use HTTPS with a Bearer token stored in Keychain; LAN gameplay still uses local Wi-Fi.")
                         .font(.caption)
                         .foregroundStyle(ObsidianPalette.textSecondary)
                         .multilineTextAlignment(.center)
@@ -3718,6 +3735,115 @@ struct MultiplayerSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(PersistedToastHost(message: toastMessage))
         .preferredColorScheme(.dark)
+        .task { await account.restoreIfNeeded() }
+        .onChange(of: account.user?.username) { value in
+            if let value = value, !value.isEmpty {
+                settings.name = value
+            }
+        }
+    }
+
+    private var accountCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ConsoleCardHeader(
+                icon: "person.crop.circle.badge.checkmark",
+                title: "Online Account",
+                subtitle: "Sign in to bind online rooms and moderation to your account.",
+                tint: ObsidianPalette.violet
+            )
+
+            if let user = account.user {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.shield.fill")
+                        .foregroundStyle(ObsidianPalette.green)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(user.username)
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                        Text(user.email)
+                            .font(.caption)
+                            .foregroundStyle(ObsidianPalette.textSecondary)
+                    }
+                    Spacer(minLength: 4)
+                }
+                if let session = account.currentSession {
+                    Label("Online room \(session.sessionName) (\(session.players.count)/\(session.maxPlayers) players)", systemImage: "person.3.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ObsidianPalette.cyan)
+                }
+                Button {
+                    Task { @MainActor in await account.logout() }
+                } label: {
+                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
+                        .font(.caption.weight(.bold))
+                }
+                .buttonStyle(.bordered)
+                .tint(ObsidianPalette.red)
+                .disabled(account.isWorking)
+            } else {
+                Picker("Account Action", selection: $authMode) {
+                    Text("Sign In").tag("login")
+                    Text("Register").tag("register")
+                }
+                .pickerStyle(.segmented)
+                if authMode == "register" {
+                    accountField(icon: "person.fill", placeholder: "Username", text: $authUsername, secure: false)
+                }
+                accountField(icon: "envelope.fill", placeholder: "Email", text: $authEmail, secure: false)
+                accountField(icon: "lock.fill", placeholder: "Password", text: $authPassword, secure: true)
+                Button {
+                    let mode = authMode
+                    let username = authUsername
+                    let email = authEmail
+                    let password = authPassword
+                    Task { @MainActor in
+                        let signedIn: OnlineUser?
+                        if mode == "register" {
+                            signedIn = await account.register(username: username, email: email, password: password)
+                        } else {
+                            signedIn = await account.signIn(email: email, password: password)
+                        }
+                        if signedIn != nil { authPassword = "" }
+                    }
+                } label: {
+                    Label(authMode == "register" ? "Create Account" : "Sign In", systemImage: "person.badge.key.fill")
+                        .font(.caption.weight(.bold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(ObsidianPalette.violet)
+                .disabled(account.isWorking)
+            }
+
+            if let status = account.statusMessage {
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(account.user == nil ? ObsidianPalette.amber : ObsidianPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .obsidianCard()
+    }
+
+    private func accountField(icon: String, placeholder: String, text: Binding<String>, secure: Bool) -> some View {
+        HStack(spacing: 9) {
+            Image(systemName: icon).foregroundStyle(ObsidianPalette.textSecondary)
+            if secure {
+                SecureField(placeholder, text: text)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .foregroundStyle(.white)
+            } else {
+                TextField(placeholder, text: text)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(placeholder == "Email" ? .emailAddress : .default)
+                    .foregroundStyle(.white)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ObsidianPalette.border, lineWidth: 1))
     }
 
     private var multiplayerToggleCard: some View {
@@ -3838,6 +3964,24 @@ struct MultiplayerSettingsView: View {
             .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ObsidianPalette.border, lineWidth: 1))
 
+            Button {
+                let code = settings.formattedCreateCode
+                let password = settings.roomPass
+                let maxPlayers = settings.maxPlayers
+                Task { @MainActor in
+                    if await account.createRoom(code: code, password: password, maxPlayers: maxPlayers) != nil {
+                        showToast("Online room created")
+                    }
+                }
+            } label: {
+                Label(account.user == nil ? "Sign in above to create an online room" : "Create Online Room", systemImage: "network")
+                    .font(.caption.weight(.bold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ObsidianPalette.violet)
+            .disabled(account.user == nil || account.isWorking)
+
             HStack(spacing: 8) {
                 Label(settings.mode == 1 ? "Story Mode" : "Sandbox", systemImage: "gamecontroller.fill")
                     .foregroundStyle(settings.mode == 1 ? ObsidianPalette.amber : ObsidianPalette.cyan)
@@ -3916,6 +4060,23 @@ struct MultiplayerSettingsView: View {
             .padding(.vertical, 10)
             .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ObsidianPalette.border, lineWidth: 1))
+
+            Button {
+                let code = settings.normalizedJoinCode
+                let password = settings.roomPass
+                Task { @MainActor in
+                    if await account.joinRoom(code: code, password: password) != nil {
+                        showToast("Joined online room")
+                    }
+                }
+            } label: {
+                Label(account.user == nil ? "Sign in above to join an online room" : "Join Online Room", systemImage: "network")
+                    .font(.caption.weight(.bold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ObsidianPalette.cyan)
+            .disabled(account.user == nil || account.isWorking || !settings.isValidJoinCode)
 
             Text("PvP rules and game mode are controlled by the room host.")
                 .font(.caption)
@@ -4014,6 +4175,34 @@ struct MultiplayerSettingsView: View {
                 Label("Public Singapore Server (32 / 64 players)", systemImage: "circle.fill")
                     .font(.caption)
                     .foregroundStyle(ObsidianPalette.textSecondary)
+
+                Divider().overlay(ObsidianPalette.border)
+
+                Text("ONLINE ACCOUNT SERVER")
+                    .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                    .tracking(1.0)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+                HStack(spacing: 9) {
+                    Image(systemName: "globe").foregroundStyle(ObsidianPalette.textSecondary)
+                    TextField("https://apex-online-server.onrender.com", text: $account.baseURLField)
+                        .keyboardType(.URL)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .foregroundStyle(.white)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ObsidianPalette.border, lineWidth: 1))
+                Button {
+                    Task { @MainActor in await account.applyBaseURL() }
+                } label: {
+                    Label("Save Online Server", systemImage: "checkmark.circle.fill")
+                        .font(.caption.weight(.bold))
+                }
+                .buttonStyle(.bordered)
+                .tint(ObsidianPalette.cyan)
+                .disabled(account.isWorking)
             }
         }
     }
