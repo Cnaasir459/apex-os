@@ -78,7 +78,9 @@ The workflow builds from source on `macos-latest` with Rust 1.98.1, installs Xco
 
 ### Online account validation workflow
 
-`.github/workflows/swift-client.yml` runs on pull requests, pushes to `main`, and manual dispatches on `macos-15`. It typechecks and statically compiles `ios/Launcher.swift` and `ios/OnlineClient.swift` with the iOS SDK, mirroring the `build.rs` compilation step. This validates Swift compilation only; it does not run the app on a device or simulate gameplay.
+`.github/workflows/swift-client.yml` runs on pull requests, pushes to `main`, and manual dispatches on `macos-15`. It typechecks and statically compiles `ios/Launcher.swift`, `ios/OnlineClient.swift`, and `ios/GameFiles.swift` with the iOS SDK, mirroring the `build.rs` compilation step, and runs `python3 tools/check-swift-invariants.py` for static invariants (no embedded tokens, required GET/SETUP/READY markers, auth endpoints). This validates Swift compilation and static checks only; it does not run the app on a device or simulate gameplay.
+
+Note: `.github/workflows/build-game-ipa.yml` packages the already-committed `PlayGTA5NativeEngine.app` bundle (`tools/package-native-ipa.sh`) and does not rebuild the Rust/Swift sources. A fresh `./make-ios.sh ... --ipa` build on macOS is required for new Swift changes to be present in an IPA; that full build has not been run here.
 
 ## Online account and multiplayer control plane
 
@@ -87,14 +89,33 @@ The **Multiplayer** settings screen includes an **Online Account** card backed b
 - Register or sign in against the APEX-OS Online backend (`https://apex-online-server.onrender.com` by default, editable under **Server (Advanced)**).
 - The Bearer token is stored in the iOS Keychain and restored/validated with `GET /auth/me` when the screen opens. The device is registered with `POST /auth/device`.
 - Creating a room calls `POST /online/session/create` with the room code as `sessionName`, optional password, and max players. Joining resolves the entered room code to the newest matching session from `GET /online/sessions` and calls `POST /online/session/join`.
+- The **Join** and **Public** room modes include a **Room Browser** backed by `GET /online/sessions`: refresh, loading/error states, room name, player count / max players, host marker (`YOUR ROOM` for the signed-in host), password lock indicator, and a red `FULL` state that disables joining. Full-room and wrong-password responses from the server (HTTP 400/403) are shown in the account status area. Room lists clear on sign-out and server switch.
+- While signed in, the account card shows the live-feed status (`Connecting…`, `Connected`, `Reconnecting…`) and the Keychain token is restored on relaunch with `GET /auth/me`; an HTTP 401 clears the local session and asks you to sign in again.
 - The client never sends a `playerId`; the backend derives `host` and `players` from the authenticated account behind the Bearer token.
 - While signed in, the client connects to `/ws` with `Authorization: Bearer <token>`, sends `ping` heartbeats, and surfaces kick/ban notices delivered by server moderation.
 
-This account layer is the authenticated session control plane. In-game gameplay packets still use the existing local/LAN UDP transport (`mp.rs`); this repository does not implement or claim global GTA Online game-world networking.
+This account layer is the authenticated session control plane. A successful create/join only means the room membership was accepted by the backend; it is **not** proof of in-game gameplay synchronization. In-game gameplay packets still use the existing local/LAN UDP transport (`mp.rs`); this repository does not implement or claim global GTA Online game-world networking.
 
 ## Game data and folder detection
 
 Use only game data you are legally entitled to use. The repository does not provide it. The extracted game data is roughly 20–22 GB and is never bundled in the source repository, the GitHub Actions artifact, or the launcher.
+
+### GET / SETUP / READY (DropDrive recommended)
+
+The **Game Data** card now shows three stages:
+
+1. **STAGE 1 • GET** — DropDrive is the recommended, default source (`https://dropdrive.rip/d/zGXipg51`). **DOWNLOAD FROM DROPDRIVE** opens that supplied landing page inside APEX-OS's integrated `WKWebView` browser (`DropDriveBrowserSheet` in `ios/GameFiles.swift`), never assuming the landing URL is a file. Alternative sources remain: **Import game data .zip** and copying an extracted `data` + `b` folder into `Files → On My iPhone → APEX OS → game` then **Rescan Files Folder**.
+2. **STAGE 2 • SETUP** — shows *“Getting your game files... Downloading and unpacking.”*, download progress %, received / expected bytes, download cancel with resume data, unpack/import progress, errors, and recovery of a completed or partial download after relaunch. The WKDownload destination is `Documents/Downloads`; a second download never overwrites an existing archive (it gets a `-2` name), storage is checked before writing, and an archive is never silently replaced.
+3. **STAGE 3 • READY** — locked until the game folder scan (manifest, every listed file, `b/<build>/shaders/index.json`) passes and the loader accepts the data. READY therefore requires extraction plus validation, not just a finished download.
+
+Observed DropDrive host behavior (verified 2026-12-25; no values are hardcoded in the app beyond the public page URL and published size):
+
+- The share page is HTML, not a direct file. Standard download requires an in-page proof-of-work challenge (SHA-256), a verification cookie from `POST /api/files/download-verification`, then `POST /api/files/zGXipg51/token` (valid 24 hours, `maxConcurrentDownloads: 1`) which redirects `/api/files/<id>/content` to a short-lived signed Cloudflare R2 URL. Tokens/signed URLs are temporary and are never stored in source.
+- The R2 response advertises `Accept-Ranges: bytes`, `206` responses for byte ranges, `Content-Type: application/zip`, `Content-Disposition: attachment; filename="mirror.zip"`, size `19,908,380,705` bytes (19.91 GB), and a multipart ETag (38 parts) that is **not** a whole-file MD5/SHA-256. No trustworthy whole-file checksum is published, so the app does not invent one.
+- **The archive is RAR5, not ZIP** (magic `52 61 72 21 1a 07 01 00`), with non-solid LZ/Huffman-compressed file headers (method 3 observed on `game.js`, `game.wasm`, shaders; headers are not encrypted). The Rust importer only handles ZIP. After the DropDrive download finishes, SETUP detects the RAR5 signature and explains that on-device unpacking is unavailable; the user must extract `mirror.zip` on a computer and copy `data/` + `b/` into the app via Files, or provide a compatible ZIP archive. Automatic ZIP extraction from a DropDrive download only runs when the magic bytes are actually a ZIP archive.
+- DropDrive's “Premium” downloader uses the browser File System Access API, which is not available in WKWebView; the integrated browser uses the standard page download path. If DropDrive changes its page/anti-abuse checks or the session cookie is lost, reload the page; the app reports page/download errors without bypassing the site.
+
+**SHARE THE GAME FILES** is present in the launcher but disabled and cannot be turned on: APEX-OS has no redistribution rights for GTA V content, so it does not seed or share game files. It may only be enabled for content legally authorized for redistribution.
 
 ### Automatic folder detection
 
