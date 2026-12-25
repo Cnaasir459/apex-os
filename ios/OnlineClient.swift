@@ -26,6 +26,10 @@ struct OnlineSession: Equatable {
     let createdAt: String
     let maxPlayers: Int
     let hasPassword: Bool
+
+    var playerCount: Int { players.count }
+    var isFull: Bool { players.count >= maxPlayers }
+    var hostLabel: String { host.isEmpty ? "Unknown host" : "Host \(host.prefix(8))" }
 }
 
 enum OnlineError: LocalizedError {
@@ -192,10 +196,10 @@ final class OnlineClient {
     private func parseSession(_ raw: Any?) throws -> OnlineSession {
         guard let dict = raw as? [String: Any],
               let sessionId = dict["sessionId"] as? String,
-              let sessionName = dict["sessionName"] as? String,
-              let host = dict["host"] as? String else {
+              let sessionName = dict["sessionName"] as? String else {
             throw OnlineError.decoding("The server returned an unexpected session response.")
         }
+        let host = dict["host"] as? String ?? ""
         let players = (dict["players"] as? [Any])?.compactMap { $0 as? String } ?? []
         let maxPlayers = (dict["maxPlayers"] as? NSNumber)?.intValue ?? 16
         let createdAt = dict["createdAt"] as? String ?? ""
@@ -293,8 +297,11 @@ final class OnlineClient {
         return try parseSession(dict["session"])
     }
 
-    func listSessions() async throws -> [OnlineSession] {
-        let request = try makeRequest(method: "GET", path: "online/sessions")
+    /// Lists public room metadata (no passwords). The endpoint is public, but
+    /// the current Bearer token is sent when available so authenticated
+    /// clients hit the same policy path as create/join.
+    func listSessions(token: String? = nil) async throws -> [OnlineSession] {
+        let request = try makeRequest(method: "GET", path: "online/sessions", token: token)
         let object = try await send(request)
         guard let dict = object as? [String: Any], let rows = dict["sessions"] as? [Any] else {
             throw OnlineError.decoding("The server returned an unexpected session list.")
@@ -307,7 +314,7 @@ final class OnlineClient {
     func joinSessionByCode(token: String, code: String, password: String?) async throws -> OnlineSession {
         let wanted = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard !wanted.isEmpty else { throw OnlineError.message("Enter a room code first.") }
-        let sessions = try await listSessions()
+        let sessions = try await listSessions(token: token)
         let matches = sessions.filter {
             $0.sessionName.uppercased() == wanted || $0.sessionId.uppercased() == wanted
         }
@@ -352,10 +359,16 @@ final class OnlineAccountStore: ObservableObject {
 
     @Published private(set) var user: OnlineUser?
     @Published private(set) var currentSession: OnlineSession?
+    @Published private(set) var rooms: [OnlineSession] = []
+    @Published private(set) var isLoadingRooms = false
+    @Published private(set) var roomsError: String?
+    @Published private(set) var realtimeStatus = "Offline"
     @Published private(set) var isWorking = false
     @Published var statusMessage: String?
     @Published var lastModerationNotice: String?
     @Published var baseURLField: String
+
+    var isSignedIn: Bool { user != nil }
 
     private var token: String?
     private var didAttemptRestore = false
@@ -376,9 +389,12 @@ final class OnlineAccountStore: ObservableObject {
         guard token == nil else { return }
         guard let saved = OnlineTokenStore.load(), !saved.isEmpty else { return }
         token = saved
+        realtimeStatus = "Restoring session…"
         do {
             let account = try await OnlineClient.shared.me(token: saved)
+            guard token == saved else { return }
             user = account
+            statusMessage = "Restored session as \(account.username)."
             connectKickSocket(token: saved)
             registerDeviceIfPossible(token: saved)
         } catch {
@@ -470,10 +486,46 @@ final class OnlineAccountStore: ObservableObject {
         statusMessage = "Online server set to \(normalized). Sign in again."
     }
 
+    /// Refreshes the room browser. The list endpoint is not account-gated, so
+    /// this works signed out too; an expired token is cleared as usual.
+    @MainActor
+    func refreshRooms() async {
+        guard !isLoadingRooms else { return }
+        isLoadingRooms = true
+        roomsError = nil
+        let requestToken = token
+        defer { isLoadingRooms = false }
+        do {
+            let rows = try await OnlineClient.shared.listSessions(token: requestToken)
+            // A sign-out or server switch while the request was in flight must
+            // not repopulate the previous server's room list.
+            guard token == requestToken else { return }
+            rooms = rows.sorted { $0.createdAt > $1.createdAt }
+            if let current = currentSession, let updated = rooms.first(where: { $0.sessionId == current.sessionId }) {
+                currentSession = updated
+            } else if let current = currentSession, !rooms.contains(where: { $0.sessionId == current.sessionId }) {
+                // The room is no longer listed by the server (closed or expired).
+                currentSession = nil
+                statusMessage = "Online room \(current.sessionName) is no longer available."
+            }
+        } catch {
+            if let onlineError = error as? OnlineError, case .http(401, _) = onlineError, token != nil {
+                handle(error)
+            } else {
+                roomsError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+        }
+    }
+
     @MainActor
     func createRoom(code: String, password: String, maxPlayers: Int) async -> OnlineSession? {
         guard let token = token else {
             statusMessage = "Sign in to create an online room."
+            return nil
+        }
+        let cleanCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanCode.isEmpty else {
+            statusMessage = "Enter a room name or code first."
             return nil
         }
         guard !isWorking else { return nil }
@@ -483,12 +535,14 @@ final class OnlineAccountStore: ObservableObject {
         do {
             let room = try await OnlineClient.shared.createSession(
                 token: token,
-                sessionName: code,
+                sessionName: cleanCode,
                 password: password.isEmpty ? nil : password,
                 maxPlayers: maxPlayers
             )
             currentSession = room
-            statusMessage = "Online room \(room.sessionName) created (\(room.players.count)/\(room.maxPlayers) players)."
+            rooms.removeAll { $0.sessionId == room.sessionId }
+            rooms.insert(room, at: 0)
+            statusMessage = "Online room \(room.sessionName) created (\(room.playerCount)/\(room.maxPlayers) players)."
             return room
         } catch {
             handle(error)
@@ -503,6 +557,17 @@ final class OnlineAccountStore: ObservableObject {
             return nil
         }
         guard !isWorking else { return nil }
+        let wanted = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard !wanted.isEmpty else {
+            statusMessage = "Enter a room code or choose a room from the browser."
+            return nil
+        }
+        if let listed = rooms.first(where: {
+            $0.sessionName.uppercased() == wanted || $0.sessionId.uppercased() == wanted
+        }), listed.isFull {
+            statusMessage = "Room \(listed.sessionName) is full (\(listed.playerCount)/\(listed.maxPlayers) players)."
+            return nil
+        }
         isWorking = true
         statusMessage = "Joining online room..."
         defer { isWorking = false }
@@ -512,13 +577,56 @@ final class OnlineAccountStore: ObservableObject {
                 code: code,
                 password: password.isEmpty ? nil : password
             )
-            currentSession = room
-            statusMessage = "Joined online room \(room.sessionName) (\(room.players.count)/\(room.maxPlayers) players)."
+            applyJoinedRoom(room)
             return room
         } catch {
             handle(error)
             return nil
         }
+    }
+
+    /// Joins a specific room selected from the room browser by its server ID.
+    @MainActor
+    func joinRoom(session: OnlineSession, password: String) async -> OnlineSession? {
+        guard let token = token else {
+            statusMessage = "Sign in to join \(session.sessionName)."
+            return nil
+        }
+        guard !isWorking else { return nil }
+        guard !session.isFull else {
+            statusMessage = "Room \(session.sessionName) is full (\(session.playerCount)/\(session.maxPlayers) players)."
+            return nil
+        }
+        if session.hasPassword && password.isEmpty {
+            statusMessage = "Enter the room password for \(session.sessionName)."
+            return nil
+        }
+        isWorking = true
+        statusMessage = "Joining online room \(session.sessionName)..."
+        defer { isWorking = false }
+        do {
+            let room = try await OnlineClient.shared.joinSession(
+                token: token,
+                sessionId: session.sessionId,
+                password: session.hasPassword ? password : nil
+            )
+            applyJoinedRoom(room)
+            return room
+        } catch {
+            handle(error)
+            return nil
+        }
+    }
+
+    @MainActor
+    private func applyJoinedRoom(_ room: OnlineSession) {
+        currentSession = room
+        if let index = rooms.firstIndex(where: { $0.sessionId == room.sessionId }) {
+            rooms[index] = room
+        } else {
+            rooms.insert(room, at: 0)
+        }
+        statusMessage = "Joined online room \(room.sessionName) (\(room.playerCount)/\(room.maxPlayers) players)."
     }
 
     func dismissModerationNotice() {
@@ -545,6 +653,9 @@ final class OnlineAccountStore: ObservableObject {
         token = nil
         user = nil
         currentSession = nil
+        rooms = []
+        roomsError = nil
+        isLoadingRooms = false
         OnlineTokenStore.clear()
     }
 
@@ -566,7 +677,11 @@ final class OnlineAccountStore: ObservableObject {
     @MainActor
     private func connectKickSocket(token: String) {
         disconnectKickSocket()
-        guard let request = OnlineClient.shared.makeKickWebSocketRequest(token: token) else { return }
+        guard let request = OnlineClient.shared.makeKickWebSocketRequest(token: token) else {
+            realtimeStatus = "Offline"
+            return
+        }
+        realtimeStatus = kickReconnectAttempt > 0 ? "Reconnecting…" : "Connecting…"
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         let session = URLSession(configuration: configuration)
@@ -593,6 +708,7 @@ final class OnlineAccountStore: ObservableObject {
         kickTask = nil
         kickSession?.invalidateAndCancel()
         kickSession = nil
+        realtimeStatus = "Offline"
     }
 
     private func receiveKick(task: URLSessionWebSocketTask) {
@@ -613,6 +729,7 @@ final class OnlineAccountStore: ObservableObject {
                     }
                     self.receiveKick(task: task)
                 case .failure:
+                    self.realtimeStatus = "Reconnecting…"
                     self.scheduleKickReconnect()
                 }
             }
@@ -626,6 +743,7 @@ final class OnlineAccountStore: ObservableObject {
               let type = dict["type"] as? String else { return }
         if type == "pong" {
             kickReconnectAttempt = 0
+            realtimeStatus = "Connected"
             return
         }
         if type == "kick" || type == "ban" {
@@ -634,6 +752,8 @@ final class OnlineAccountStore: ObservableObject {
             let label = action == "ban" ? "Banned" : "Kicked"
             lastModerationNotice = "\(label) by server moderation: \(reason)"
             currentSession = nil
+            rooms = []
+            statusMessage = "\(label) by server moderation: \(reason)"
         }
     }
 

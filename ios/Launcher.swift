@@ -920,7 +920,17 @@ final class Importer: ObservableObject {
             // Rust seeks to its central directory at the end of the archive.
             var coordinationError: NSError?
             var ok = false
+            var preflightMessage: String?
             NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { localURL in
+                let kind = GameArchiveInspector.kind(of: localURL)
+                if kind == .rar5 {
+                    preflightMessage = "This file is a RAR5 archive named .zip, not a ZIP archive. APEX-OS cannot unpack RAR5 on-device. Extract it on a computer with a RAR5-capable tool, copy the extracted data and b folders into APEX OS › game, then tap Rescan Files Folder."
+                    return
+                }
+                if kind == .unknown {
+                    preflightMessage = "This file does not start with a ZIP archive signature. Choose the complete game data .zip archive."
+                    return
+                }
                 ok = localURL.path.withCString { path in
                     muguet_import(path) { done, total in
                         let now = ProcessInfo.processInfo.systemUptime
@@ -937,6 +947,8 @@ final class Importer: ObservableObject {
                 message = nil
             } else if let coordinationError {
                 message = coordinationError.localizedDescription
+            } else if let preflightMessage {
+                message = preflightMessage
             } else if let rustMessage, !rustMessage.isEmpty {
                 message = rustMessage
             } else {
@@ -1849,10 +1861,12 @@ struct LauncherView: View {
     @StateObject private var s = Settings()
     @ObservedObject private var importer = Importer.shared
     @ObservedObject private var scanner = FolderScanner.shared
+    @ObservedObject private var dropDrive = DropDriveDownloadStore.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var error: String?
     @State private var picking = false
     @State private var showingCheatSheet = false
+    @State private var showingDropDrive = false
     @State private var storageText = "Checking storage…"
     @State private var storageIcon = "internaldrive"
     @State private var storageTint = ObsidianPalette.textSecondary
@@ -1863,6 +1877,18 @@ struct LauncherView: View {
     private var dataReady: Bool { scanner.report?.isReady == true }
     private var canPlay: Bool { dataReady && hasGameCode && importer.progress == nil && !scanner.scanning }
     private var onlineCheatsBlocked: Bool { s.multiplayer }
+
+    /// GET → SETUP → READY: READY is only reached when a completed folder
+    /// scan accepted the extracted files and the loader also accepts them.
+    /// SETUP is active while downloading, unpacking, scanning or when a
+    /// download/partial archive exists but has not yet been validated.
+    private var gameStage: GameFileStage {
+        if dataReady && importer.ready && !scanner.scanning { return .ready }
+        if dropDrive.isActive || dropDrive.phase == .downloading || importer.progress != nil || scanner.scanning {
+            return .setup
+        }
+        return .get
+    }
 
     private var dataStatusText: String {
         if scanner.scanning { return "SCANNING FILES FOLDER" }
@@ -1945,6 +1971,7 @@ struct LauncherView: View {
                         }
                         modeAndPlayCard
                         gameDataCard
+                        gameFileSharingCard
                         quickAccessGrid
                         footer
                     }
@@ -1963,12 +1990,14 @@ struct LauncherView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             refreshStorage()
+            dropDrive.resumeSetupIfReady()
             if !scanner.scanning { scanner.scan() }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active && !scanner.scanning {
+            if phase == .active {
                 refreshStorage()
-                scanner.scan()
+                dropDrive.resumeSetupIfReady()
+                if !scanner.scanning { scanner.scan() }
             }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.zip]) { result in
@@ -1986,6 +2015,9 @@ struct LauncherView: View {
             CheatMenuView(isOnline: onlineCheatsBlocked || muguet_is_multiplayer(), onApply: { code in
                 code.withCString { muguet_apply_cheat($0) }
             })
+        }
+        .sheet(isPresented: $showingDropDrive) {
+            DropDriveBrowserSheet(store: dropDrive)
         }
     }
 
@@ -2199,9 +2231,14 @@ struct LauncherView: View {
             ConsoleCardHeader(
                 icon: "externaldrive.fill",
                 title: "Game Data",
-                subtitle: "Automatically scans Files › On My iPhone › APEX OS for an extracted game folder. Validation inspects metadata only and never loads, copies, moves, or deletes game files.",
+                subtitle: "GET, SETUP and READY. Use the recommended DropDrive source or bring your own archive or extracted folder; Play unlocks only after manifest, file and shader validation passes.",
                 tint: ObsidianPalette.cyan
             )
+
+            gameStageIndicator
+            stageGetSection
+            stageSetupSection
+            stageReadySection
 
             if scanner.scanning {
                 VStack(alignment: .leading, spacing: 8) {
@@ -2254,6 +2291,7 @@ struct LauncherView: View {
                     infoRow("Files verified", "\(report.filesVerified)")
                     infoRow("Total size", byteLabel(report.totalBytes))
                     infoRow("Free storage", storageText)
+                    infoRow("Checksums", "No trustworthy whole-file checksum is published by DropDrive; readiness uses the manifest, file sizes and required shader pack checks in the scanner.")
 
                     if !report.verifiedResources.isEmpty {
                         VStack(alignment: .leading, spacing: 5) {
@@ -2359,13 +2397,271 @@ struct LauncherView: View {
                     .foregroundStyle(ObsidianPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Divider().overlay(ObsidianPalette.border)
-                Text("Storage: installed game data needs about 21 GB. Extracting on-device temporarily needs about 42 GB free (archive plus extracted files). Extracting on a computer first needs about 21 GB on-device.")
+                Text("Storage: installed game data needs about 21 GB. Extracting on-device temporarily needs about 42 GB free (archive plus extracted files). Extracting on a computer first needs about 21 GB on-device. The DropDrive download is saved to APEX OS › Downloads and is never overwritten by a second download.")
                     .font(.caption)
                     .foregroundStyle(ObsidianPalette.amber.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
             .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .obsidianCard()
+    }
+
+    private var gameStageIndicator: some View {
+        HStack(spacing: 8) {
+            ForEach([GameFileStage.get, GameFileStage.setup, GameFileStage.ready], id: \.rawValue) { stage in
+                let state = stageState(stage)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 5) {
+                        Image(systemName: state.icon)
+                        Text("STAGE \(stage.rawValue) • \(stage.title)")
+                            .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                            .tracking(0.5)
+                    }
+                    .foregroundStyle(state.tint)
+                    Text(stage.caption)
+                        .font(.caption2)
+                        .foregroundStyle(ObsidianPalette.textSecondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                .padding(9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(state.tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(state.tint.opacity(0.35), lineWidth: 1))
+            }
+        }
+    }
+
+    private func stageState(_ stage: GameFileStage) -> (icon: String, tint: Color) {
+        if stage.rawValue < gameStage.rawValue {
+            return ("checkmark.circle.fill", ObsidianPalette.green)
+        }
+        if stage.rawValue == gameStage.rawValue {
+            switch stage {
+            case .get: return ("circle.dashed", ObsidianPalette.cyan)
+            case .setup: return ("arrow.down.circle.fill", ObsidianPalette.amber)
+            case .ready: return ("checkmark.seal.fill", ObsidianPalette.green)
+            }
+        }
+        return ("circle", ObsidianPalette.textTertiary)
+    }
+
+    private var stageGetSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Text("STAGE 1 • GET")
+                    .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                    .tracking(1.0)
+                    .foregroundStyle(ObsidianPalette.cyan)
+                Spacer(minLength: 0)
+                StatusPill(icon: "star.fill", text: "RECOMMENDED: DROPDRIVE", tint: ObsidianPalette.cyan)
+            }
+            Text("DropDrive • mirror.zip • 19.91 GB")
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(.white)
+            Text("Opens the supplied DropDrive page in APEX-OS's integrated download browser. The link is a landing page protected by an in-page proof-of-work check, not a direct file; the verified archive is downloaded into APEX-OS › Downloads. DropDrive currently publishes a RAR5 archive named mirror.zip.")
+                .font(.caption)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: { showingDropDrive = true }) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill")
+                    Text("DOWNLOAD FROM DROPDRIVE")
+                        .font(.subheadline.weight(.bold))
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ObsidianPalette.cyan)
+            .controlSize(.large)
+            .disabled(importer.progress != nil)
+            Label("Alternative sources: Import game data .zip from Files below, or copy an extracted data + b folder into APEX OS › game and tap Rescan Files Folder.", systemImage: "folder.fill")
+                .font(.caption)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Storage: the DropDrive download needs about 19.91 GB free in APEX-OS storage. On-device extraction of a compatible ZIP needs additional free space. Incomplete or unvalidated data never unlocks Play.")
+                .font(.caption2)
+                .foregroundStyle(ObsidianPalette.amber.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var stageSetupSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Text("STAGE 2 • SETUP")
+                    .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                    .tracking(1.0)
+                    .foregroundStyle(ObsidianPalette.amber)
+                Spacer(minLength: 0)
+                if dropDrive.isDownloading || importer.progress != nil || scanner.scanning {
+                    StatusPill(icon: "gearshape.2.fill", text: "WORKING", tint: ObsidianPalette.amber)
+                }
+            }
+            Text("Getting your game files... Downloading and unpacking.")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            switch dropDrive.phase {
+            case .downloading:
+                ProgressView(value: dropDrive.progress)
+                    .tint(ObsidianPalette.cyan)
+                Text("Downloading \(DropDriveDownloadStore.bytesText(dropDrive.receivedBytes)) of \(DropDriveDownloadStore.bytesText(dropDrive.expectedBytes)) (\(Int((dropDrive.progress * 100).rounded())) %)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.white)
+                HStack(spacing: 8) {
+                    Button(action: { showingDropDrive = true }) {
+                        Label("Show Download", systemImage: "safari.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(ObsidianPalette.cyan)
+                    Button(role: .destructive, action: { dropDrive.cancelActiveDownload() }) {
+                        Label("Cancel", systemImage: "xmark.circle")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .font(.caption.weight(.bold))
+            case .paused:
+                Text(dropDrive.stateMessage)
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.amber)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button(action: { showingDropDrive = true }) {
+                        Label("Resume Download", systemImage: "play.circle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(ObsidianPalette.cyan)
+                    Button(role: .destructive, action: { dropDrive.discardPartialDownload() }) {
+                        Label("Delete Partial", systemImage: "trash")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(importer.progress != nil)
+                }
+                .font(.caption.weight(.bold))
+            case .downloaded:
+                Label("Download complete • \(dropDrive.destinationName ?? GameFileSource.expectedFileName) • \(DropDriveDownloadStore.bytesText(dropDrive.receivedBytes)) • \(dropDrive.archiveKind.label)", systemImage: "checkmark.circle.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(ObsidianPalette.green)
+                    .fixedSize(horizontal: false, vertical: true)
+                if dropDrive.archiveKind == .zip {
+                    if let p = importer.progress {
+                        ProgressView(value: p)
+                            .tint(ObsidianPalette.cyan)
+                        Text("Unpacking and validating… \(Int((p * 100).rounded())) %")
+                            .font(.caption.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.white)
+                    } else {
+                        Text(dropDrive.stateMessage.isEmpty ? "ZIP archive ready to unpack." : dropDrive.stateMessage)
+                            .font(.caption)
+                            .foregroundStyle(ObsidianPalette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button(action: { dropDrive.retryUnpackDownload() }) {
+                            Label("Unpack Download", systemImage: "shippingbox.fill")
+                                .font(.caption.weight(.bold))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(ObsidianPalette.cyan)
+                        .disabled(scanner.scanning || importer.progress != nil || dataReady)
+                    }
+                } else {
+                    Text(dropDrive.archiveKind.explanation)
+                        .font(.caption)
+                        .foregroundStyle(ObsidianPalette.amber)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(role: .destructive, action: { dropDrive.discardPartialDownload() }) {
+                        Label("Delete Downloaded Archive", systemImage: "trash")
+                            .font(.caption.weight(.bold))
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(importer.progress != nil)
+                }
+            case .failed(let message):
+                Text("Download failed: \(message)")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button(action: { showingDropDrive = true }) {
+                        Label(dropDrive.hasResumeData ? "Resume Download" : "Retry Download", systemImage: "arrow.clockwise.circle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(ObsidianPalette.cyan)
+                    Button(role: .destructive, action: { dropDrive.discardPartialDownload() }) {
+                        Label("Delete Partial", systemImage: "trash")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(importer.progress != nil)
+                }
+                .font(.caption.weight(.bold))
+            default:
+                Text("No DropDrive download is active. Pick a source in STAGE 1 or wait for the folder scan below.")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+            }
+        }
+        .padding(12)
+        .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var stageReadySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Text("STAGE 3 • READY")
+                    .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                    .tracking(1.0)
+                    .foregroundStyle(gameStage == .ready ? ObsidianPalette.green : ObsidianPalette.textSecondary)
+                Spacer(minLength: 0)
+                StatusPill(
+                    icon: gameStage == .ready ? "checkmark.seal.fill" : "lock.fill",
+                    text: gameStage == .ready ? "READY" : "LOCKED",
+                    tint: gameStage == .ready ? ObsidianPalette.green : ObsidianPalette.textTertiary
+                )
+            }
+            if gameStage == .ready {
+                Text("READY. The game files are downloaded or imported, extracted into APEX-OS storage, and passed manifest, required-file and shader validation. Play is unlocked.")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.green)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("READY is unlocked only after download/import, extraction, the required data + b/<build>/shaders structure check, and folder validation. DropDrive publishes no trustworthy whole-file checksum, so no checksum verification is claimed.")
+                    .font(.caption)
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(12)
+        .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private var gameFileSharingCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "antenna.radiowaves.left.and.right")
+                    .foregroundStyle(ObsidianPalette.textTertiary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("SHARE THE GAME FILES")
+                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .tracking(1.0)
+                        .foregroundStyle(ObsidianPalette.textSecondary)
+                    Text("Sharing disabled")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ObsidianPalette.amber)
+                }
+                Spacer(minLength: 0)
+                Toggle("SHARE THE GAME FILES", isOn: .constant(false))
+                    .labelsHidden()
+                    .disabled(true)
+            }
+            Text("APEX-OS does not redistribute or peer-share game files because it has no redistribution rights for GTA V content. Downloaded game files stay on this device. Sharing would only be enabled for content that is legally authorized for redistribution.")
+                .font(.caption)
+                .foregroundStyle(ObsidianPalette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .obsidianCard()
     }
@@ -3709,8 +4005,16 @@ struct MultiplayerSettingsView: View {
                             createRoomCard
                         } else if settings.roomMode == "join" {
                             joinRoomCard
+                            roomBrowserCard(
+                                title: "Room Browser",
+                                subtitle: "Rooms reported by the online server. Filter by code above or join a listed room directly."
+                            )
                         } else if settings.roomMode == "public" {
                             publicLobbyCard
+                            roomBrowserCard(
+                                title: "Public Lobby Rooms",
+                                subtitle: "Live rooms from the online server. Select a room to join as your signed-in account."
+                            )
                         } else {
                             lanHostCard
                         }
@@ -3735,11 +4039,15 @@ struct MultiplayerSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .modifier(PersistedToastHost(message: toastMessage))
         .preferredColorScheme(.dark)
-        .task { await account.restoreIfNeeded() }
+        .task {
+            await account.restoreIfNeeded()
+            await account.refreshRooms()
+        }
         .onChange(of: account.user?.username) { value in
             if let value = value, !value.isEmpty {
                 settings.name = value
             }
+            Task { @MainActor in await account.refreshRooms() }
         }
     }
 
@@ -3766,10 +4074,27 @@ struct MultiplayerSettingsView: View {
                     }
                     Spacer(minLength: 4)
                 }
+                HStack(spacing: 8) {
+                    StatusPill(icon: "checkmark.shield.fill", text: "SIGNED IN", tint: ObsidianPalette.green)
+                    StatusPill(
+                        icon: realtimeStatusIcon,
+                        text: "LIVE FEED: \(account.realtimeStatus.uppercased())",
+                        tint: realtimeStatusTint
+                    )
+                }
                 if let session = account.currentSession {
-                    Label("Online room \(session.sessionName) (\(session.players.count)/\(session.maxPlayers) players)", systemImage: "person.3.fill")
+                    Label("Online room \(session.sessionName) (\(session.playerCount)/\(session.maxPlayers) players)", systemImage: "person.3.fill")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(ObsidianPalette.cyan)
+                }
+                if account.isWorking {
+                    HStack(spacing: 7) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Updating online state…")
+                            .font(.caption)
+                            .foregroundStyle(ObsidianPalette.textSecondary)
+                    }
                 }
                 Button {
                     Task { @MainActor in await account.logout() }
@@ -3844,6 +4169,22 @@ struct MultiplayerSettingsView: View {
         .padding(.vertical, 10)
         .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(ObsidianPalette.border, lineWidth: 1))
+    }
+
+    private var realtimeStatusIcon: String {
+        switch account.realtimeStatus {
+        case "Connected": return "bolt.horizontal.circle.fill"
+        case "Connecting…", "Reconnecting…", "Restoring session…": return "arrow.triangle.2.circlepath"
+        default: return "bolt.slash"
+        }
+    }
+
+    private var realtimeStatusTint: Color {
+        switch account.realtimeStatus {
+        case "Connected": return ObsidianPalette.green
+        case "Connecting…", "Reconnecting…", "Restoring session…": return ObsidianPalette.amber
+        default: return ObsidianPalette.textSecondary
+        }
     }
 
     private var multiplayerToggleCard: some View {
@@ -4101,11 +4442,156 @@ struct MultiplayerSettingsView: View {
                 options: [("Story Mode Public", 1), ("Sandbox Public", 2)],
                 selection: $settings.mode
             )
-            Label("Public Server • Singapore • 32 / 64 players per room", systemImage: "server.rack")
+            Label("Online server: \(OnlineClient.shared.baseURLString) • \(account.rooms.count) open room(s)", systemImage: "server.rack")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(ObsidianPalette.green)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .obsidianCard()
+    }
+
+    private func roomBrowserCard(title: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                ConsoleCardHeader(
+                    icon: "list.bullet.rectangle.portrait.fill",
+                    title: title,
+                    subtitle: subtitle,
+                    tint: ObsidianPalette.violet
+                )
+                Button {
+                    Task { @MainActor in await account.refreshRooms() }
+                } label: {
+                    if account.isLoadingRooms {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                            .font(.caption.weight(.bold))
+                    }
+                }
+                .buttonStyle(.bordered)
+                .tint(ObsidianPalette.cyan)
+                .disabled(account.isLoadingRooms)
+            }
+
+            if account.isLoadingRooms && account.rooms.isEmpty {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Loading rooms…")
+                        .font(.caption)
+                        .foregroundStyle(ObsidianPalette.textSecondary)
+                }
+            } else if let roomsError = account.roomsError {
+                VStack(alignment: .leading, spacing: 8) {
+                    ErrorBanner(message: roomsError)
+                    Button("Retry") {
+                        Task { @MainActor in await account.refreshRooms() }
+                    }
+                    .font(.caption.weight(.bold))
+                    .buttonStyle(.bordered)
+                    .tint(ObsidianPalette.cyan)
+                }
+            } else if account.rooms.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("No online rooms are open right now.", systemImage: "person.3.sequence.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(ObsidianPalette.textSecondary)
+                    Text("Create a room in the Create tab, or tap Refresh to check again.")
+                        .font(.caption2)
+                        .foregroundStyle(ObsidianPalette.textTertiary)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(account.rooms, id: \.sessionId) { room in
+                        roomRow(room)
+                    }
+                }
+            }
+
+            Text("Room list comes from GET /online/sessions. Joining uses your Keychain-backed account token; the server enforces password, ban and full-room rules.")
+                .font(.caption2)
+                .foregroundStyle(ObsidianPalette.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .obsidianCard()
+    }
+
+    private func roomRow(_ room: OnlineSession) -> some View {
+        let isHost = account.user?.id == room.host
+        let full = room.isFull
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(room.sessionName)
+                    .font(.subheadline.monospaced().weight(.bold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                if isHost {
+                    StatusPill(icon: "crown.fill", text: "YOUR ROOM", tint: ObsidianPalette.amber)
+                }
+                if room.hasPassword {
+                    Image(systemName: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(ObsidianPalette.amber)
+                        .accessibilityLabel("Password protected")
+                }
+                Spacer(minLength: 0)
+                StatusPill(
+                    icon: full ? "person.3.fill" : "person.2.fill",
+                    text: "\(room.playerCount)/\(room.maxPlayers) PLAYERS",
+                    tint: full ? ObsidianPalette.red : ObsidianPalette.cyan
+                )
+            }
+            HStack(spacing: 8) {
+                Text(isHost ? "Hosted by you" : room.hostLabel)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(ObsidianPalette.textSecondary)
+                    .lineLimit(1)
+                if room.hasPassword {
+                    Text("• Password required")
+                        .font(.caption2)
+                        .foregroundStyle(ObsidianPalette.amber)
+                }
+                if full {
+                    Text("• FULL")
+                        .font(.caption2.weight(.heavy))
+                        .foregroundStyle(ObsidianPalette.red)
+                }
+                Spacer(minLength: 0)
+            }
+            Button {
+                let password = room.hasPassword ? settings.roomPass : ""
+                Task { @MainActor in
+                    if await account.joinRoom(session: room, password: password) != nil {
+                        showToast("Joined \(room.sessionName)")
+                    }
+                }
+            } label: {
+                Label(
+                    account.user == nil ? "Sign in to join" : (full ? "Room Full" : "Join \(room.sessionName)"),
+                    systemImage: full ? "xmark.circle.fill" : "arrow.right.circle.fill"
+                )
+                .font(.caption.weight(.bold))
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .tint(full ? ObsidianPalette.red : ObsidianPalette.cyan)
+            .disabled(account.user == nil || account.isWorking || full)
+            if room.hasPassword && account.user != nil && !full {
+                Text("Joining uses the password from the Room password field (set it above or in Join Room).")
+                    .font(.caption2)
+                    .foregroundStyle(ObsidianPalette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(11)
+        .background(ObsidianPalette.surfaceRaised, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(ObsidianPalette.border, lineWidth: 1))
     }
 
     private var lanHostCard: some View {
