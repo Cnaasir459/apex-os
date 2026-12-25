@@ -50,11 +50,11 @@ jobs:
           security create-keychain -p "$P12_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$P12_PASSWORD" "$KEYCHAIN"
-          printf '%s' "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          printf '%s' "$P12_BASE64" | base64 -D > "$RUNNER_TEMP/signing.p12"
           security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$P12_PASSWORD" "$KEYCHAIN"
           security list-keychains -d user -s "$KEYCHAIN"
-          printf '%s' "$PROFILE_BASE64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          printf '%s' "$PROFILE_BASE64" | base64 -D > "$RUNNER_TEMP/profile.mobileprovision"
           security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
           python3 - "$RUNNER_TEMP/profile.plist" <<'PY'
           import plistlib, sys
@@ -93,6 +93,9 @@ jobs:
           test "$(shasum -a 256 "$VERIFIED_APP/PlayGTA5NativeEngine" | awk '{print $1}')" = "$EXPECTED_ENGINE"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$VERIFIED_APP/Info.plist")" = "APEX-OS"
           codesign --verify --deep --strict --verbose=2 "$VERIFIED_APP"
+          codesign -d --entitlements :- "$VERIFIED_APP" > "$RUNNER_TEMP/verified-entitlements.plist" 2>/dev/null
+          test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.kernel.increased-memory-limit' "$RUNNER_TEMP/verified-entitlements.plist")" = "true"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.developer.kernel.extended-virtual-addressing' "$RUNNER_TEMP/verified-entitlements.plist")" = "true"
           BASELINE_SHA="$(python3 -c 'import json; print(json.load(open("patching/manifest.json"))["baselineIpaSha256"])')"
           RESOURCE_SHA="$(python3 -c 'import json; print(json.load(open("patching/manifest.json"))["patches"][0]["patchedFileSha256"])')"
           UNSIGNED_SHA="$(shasum -a 256 "$RUNNER_TEMP/patched-unsigned.ipa" | awk '{print $1}')"
