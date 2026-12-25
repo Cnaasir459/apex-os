@@ -16,6 +16,7 @@ fn main() {
 
     println!("cargo:rerun-if-changed=ios/Launcher.swift");
     println!("cargo:rerun-if-changed=ios/OnlineClient.swift");
+    println!("cargo:rerun-if-changed=ios/GameFiles.swift");
     let out = std::env::var("OUT_DIR").unwrap();
     let xcrun = |args: &[&str]| {
         let o = Command::new("xcrun").args(args).output().expect("xcrun");
@@ -28,6 +29,7 @@ fn main() {
         .args(["-target", "arm64-apple-ios15.0", "-sdk", &sdk])
         .arg("ios/Launcher.swift")
         .arg("ios/OnlineClient.swift")
+        .arg("ios/GameFiles.swift")
         .arg("-o")
         .arg(format!("{out}/libapexoslauncher.a"))
         .status()
